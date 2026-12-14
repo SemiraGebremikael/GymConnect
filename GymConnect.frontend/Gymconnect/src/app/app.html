@@ -80,7 +80,7 @@
           </div>
           <div class="branch-field">
             <label
-              >Anläggning<input
+              >Området<input
                 required
                 maxlength="100"
                 name="branch"
@@ -157,12 +157,12 @@
           </div>
           @if (gymStep === 'view') {
             <button class="edit-gym" (click)="editGym()">
-              {{ me.branch ? 'Ändra uppgifter' : 'Ange anläggning' }}
+              {{ me.branch ? 'Ändra uppgifter' : 'Ange område' }}
             </button>
           }
         </div>
         @if (!me.branch) {
-          <p class="missing">Ange din anläggning för att se medlemmar och chattar.</p>
+          <p class="missing">Ange ditt område för att se medlemmar och chattar.</p>
         }
         <div class="rule">
           <svg viewBox="0 0 24 24">
@@ -180,7 +180,7 @@
                 >.
               </p>
             }
-            <p>Ort och anläggning kan du ändra när som helst.</p>
+            <p>Ort och område kan du ändra när som helst.</p>
           </div>
         </div>
         @if (gymStep === 'edit') {
@@ -206,7 +206,7 @@
             </div>
             <div class="branch-field">
               <label
-                >Anläggning<input
+                >Området<input
                   required
                   maxlength="100"
                   name="newBranch"
@@ -220,7 +220,7 @@
               <button type="button" class="cancel" (click)="gymStep = 'view'; error = ''">
                 Avbryt
               </button>
-              <button class="primary" [disabled]="sameGym">Granska ändringar</button>
+              <button class="primary" [disabled]="sameGym">Spara</button>
             </div>
           </form>
         }
@@ -235,15 +235,15 @@
               ><br />{{ newCity.trim() }}, {{ me.country }}
             </p>
             <p>
-              Medlemmar på den här anläggningen kan se ditt namn och skriva till dig. Tidigare
-              chattar sparas och kan öppnas när ni tillhör samma anläggning.
+              Medlemmar på samma gym i ditt område kan se ditt namn och skriva till dig. Tidigare
+              chattar sparas och kan öppnas när ni tränar på samma gym i samma område.
             </p>
             <div class="actions">
               <button class="cancel" [disabled]="savingGym" (click)="gymStep = 'edit'">
                 Tillbaka
               </button>
               <button class="primary" [disabled]="savingGym" (click)="changeGym()">
-                {{ savingGym ? 'Sparar…' : 'Spara ändringar' }}
+                {{ savingGym ? 'Sparar…' : 'Bekräfta' }}
               </button>
             </div>
           </section>
@@ -365,7 +365,7 @@
                 ? 'Ingen matchning.'
                 : onlyUnread
                   ? 'Du har inga olästa meddelanden.'
-                  : 'Inga andra medlemmar ännu. Be en träningskompis ange samma anläggning, ort och land.'
+                  : 'Inga andra medlemmar ännu. Be en träningskompis ange samma gym, område, ort och land.'
             }}
           </p>
           @if (query || onlyUnread) {

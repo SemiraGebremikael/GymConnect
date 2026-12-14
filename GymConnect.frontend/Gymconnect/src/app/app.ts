@@ -277,7 +277,7 @@ export class App implements OnDestroy {
           this.gym.country,
         ];
         if (fields.some((value) => !value.trim()))
-          throw Error('Fyll i namn, gym, anläggning, ort och land.');
+          throw Error('Fyll i namn, gym, område, ort och land.');
         if (this.password.length < 8 || new TextEncoder().encode(this.password).length > 72)
           throw Error('Välj ett lösenord på minst 8 tecken och högst 72 byte.');
       }

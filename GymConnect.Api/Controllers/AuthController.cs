@@ -26,7 +26,7 @@ public class AuthController(IAuthService auth) : ControllerBase
     public async Task<IActionResult> Register(RegisterRequestDto request)
     {
         if (string.IsNullOrWhiteSpace(request.Gym?.Branch) || request.Gym.Branch.Length > 100)
-            return BadRequest(new { message = "Ange anläggningens namn, område eller gata." });
+            return BadRequest(new { message = "Ange området eller gatan där du tränar." });
         if (request.Gym is not { } gym ||
             new[] { request.FirstName, request.LastName, gym.Name, gym.City, gym.Country }
                 .Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 100) ||

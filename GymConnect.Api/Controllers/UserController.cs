@@ -30,7 +30,7 @@ public class UserController(AppDbContext db) : ControllerBase
             return BadRequest(new { message = "Bekräfta att du vill byta gym." });
         if (new[] {request.Name, request.City, request.Branch}
             .Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 100))
-            return BadRequest(new { message = "Ange gym, ort och anläggning med högst 100 tecken per fält." });
+            return BadRequest(new { message = "Ange gym, ort och område med högst 100 tecken per fält." });
 
         var id = User.AccountId();
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -52,7 +52,7 @@ public class UserController(AppDbContext db) : ControllerBase
             return Conflict(new { message = "Du kan bara ändra gymnamnet en gång var tredje månad.", user.NextGymChangeAt });
 
         if (!nameChanged && Same(current.City, target.City) && Same(current.Branch, target.Branch))
-            return BadRequest(new { message = "Du har redan valt den här anläggningen." });
+            return BadRequest(new { message = "Du har redan valt det här gymmet i det här området." });
 
         if (!nameChanged) target.Name = current.Name;
         user.Gym = await db.FindOrAddGymAsync(target);
