@@ -6,8 +6,16 @@
   >
   @if (me) {
     <div class="account">
-      <i>{{ initials(me) }}</i><strong>{{ me.fullName }}</strong
-      ><button class="quiet" (click)="logout()">
+      <a
+        class="profile-link"
+        href="#profil"
+        [attr.aria-current]="profileOpen ? 'page' : null"
+        aria-label="Min profil"
+      >
+        <i>{{ initials(me) }}</i><strong>{{ me.fullName }}</strong>
+        <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+      </a>
+      <button class="quiet" (click)="logout()">
         Logga ut <svg viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5" /></svg>
       </button>
     </div>
@@ -50,18 +58,37 @@
             /></label>
           </div>
           <label
-            >Gym och anläggning<input
+            >Gymnamn<input
               required
               maxlength="100"
               name="gym"
-              placeholder="T.ex. SATS Odenplan"
+              autocomplete="off"
               [(ngModel)]="gym.name"
           /></label>
           <div class="pair">
-            <label>Ort<input name="city" required maxlength="100" [(ngModel)]="gym.city" /></label>
+            <label
+              >Ort<input
+                name="city"
+                autocomplete="off"
+                required
+                maxlength="100"
+                [(ngModel)]="gym.city"
+            /></label>
             <label
               >Land<input name="country" required maxlength="100" [(ngModel)]="gym.country"
             /></label>
+          </div>
+          <div class="branch-field">
+            <label
+              >Området<input
+                required
+                maxlength="100"
+                name="branch"
+                autocomplete="off"
+                placeholder="Område eller gatuadress"
+                [(ngModel)]="gym.branch"
+            /></label>
+            <p>Ange området eller gatan där du tränar, så att du hittar rätt medlemmar.</p>
           </div>
         }
         <label
@@ -98,6 +125,135 @@
       </form>
     </section>
   </main>
+} @else if (profileOpen || !me.branch) {
+  <main class="profile">
+    @if (me.branch) {
+      <a class="back" href="#chattar"
+        ><svg viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8" /></svg>Tillbaka till chattar</a
+      >
+    }
+    <section class="profile-card">
+      <div class="identity">
+        <i>{{ initials(me) }}</i>
+        <div>
+          <small>MIN PROFIL</small>
+          <h2>{{ me.fullName }}</h2>
+        </div>
+      </div>
+      <div class="gym-details">
+        @if (gymSaved) {
+          <p class="success" role="status">✓ Dina uppgifter har sparats.</p>
+        }
+        <div class="current-gym">
+          <div>
+            <small>MITT GYM</small>
+            <h2>{{ me.gym }}</h2>
+            <p>
+              @if (me.branch) {
+                <strong>{{ me.branch }}</strong> ·
+              }
+              {{ me.city }}, {{ me.country }}
+            </p>
+          </div>
+          @if (gymStep === 'view') {
+            <button class="edit-gym" (click)="editGym()">
+              {{ me.branch ? 'Ändra uppgifter' : 'Ange område' }}
+            </button>
+          }
+        </div>
+        @if (!me.branch) {
+          <p class="missing">Ange ditt område för att se medlemmar och chattar.</p>
+        }
+        <div class="rule">
+          <svg viewBox="0 0 24 24">
+            <rect x="3" y="5" width="18" height="16" rx="3" />
+            <path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5" />
+          </svg>
+          <div>
+            <strong>Du kan ändra gymnamnet en gång var tredje månad.</strong>
+            @if (gymLocked && me.nextGymChangeAt) {
+              <p>
+                Du kan ändra gymnamnet igen
+                <time [attr.datetime]="me.nextGymChangeAt"
+                  >{{ day(me.nextGymChangeAt) }} kl.
+                  {{ me.nextGymChangeAt | date: 'HH:mm:ss' }}</time
+                >.
+              </p>
+            }
+            <p>Ort och område kan du ändra när som helst.</p>
+          </div>
+        </div>
+        @if (gymStep === 'edit') {
+          <form ngNativeValidate (ngSubmit)="gymStep = 'confirm'; error = ''">
+            <div class="pair gym-fields">
+              <label
+                >Gymnamn<input
+                  required
+                  maxlength="100"
+                  name="newGym"
+                  autocomplete="off"
+                  [(ngModel)]="newGym"
+                  [readOnly]="gymLocked"
+              /></label>
+              <label
+                >Ort<input
+                  required
+                  maxlength="100"
+                  name="newCity"
+                  autocomplete="off"
+                  [(ngModel)]="newCity"
+              /></label>
+            </div>
+            <div class="branch-field">
+              <label
+                >Området<input
+                  required
+                  maxlength="100"
+                  name="newBranch"
+                  autocomplete="off"
+                  placeholder="Område eller gatuadress"
+                  [(ngModel)]="newBranch"
+              /></label>
+              <p>Ange området eller gatan där du tränar, så att du hittar rätt medlemmar.</p>
+            </div>
+            <div class="actions">
+              <button type="button" class="cancel" (click)="gymStep = 'view'; error = ''">
+                Avbryt
+              </button>
+              <button class="primary" [disabled]="sameGym">Spara</button>
+            </div>
+          </form>
+        }
+        @if (gymStep === 'confirm') {
+          <section class="confirm" aria-live="polite">
+            <h3>Bekräfta ändringar</h3>
+            @if (nameChanged) {
+              <p>Om du sparar nu låses gymnamnet i tre månader.</p>
+            }
+            <p class="destination">
+              <strong>{{ newGym.trim() }} · {{ newBranch.trim() }}</strong
+              ><br />{{ newCity.trim() }}, {{ me.country }}
+            </p>
+            <p>
+              Medlemmar på samma gym i ditt område kan se ditt namn och skriva till dig. Tidigare
+              chattar sparas och kan öppnas när ni tränar på samma gym i samma område.
+            </p>
+            <div class="actions">
+              <button class="cancel" [disabled]="savingGym" (click)="gymStep = 'edit'">
+                Tillbaka
+              </button>
+              <button class="primary" [disabled]="savingGym" (click)="changeGym()">
+                {{ savingGym ? 'Sparar…' : 'Bekräfta' }}
+              </button>
+            </div>
+          </section>
+        }
+        @if (error) {
+          <p role="alert">{{ error }}</p>
+        }
+      </div>
+    </section>
+  </main>
 } @else {
   <main class="home" [class.chatting]="selected">
     <aside>
@@ -118,7 +274,7 @@
           <svg viewBox="0 0 24 24">
             <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
             <circle cx="12" cy="10" r="2.5" /></svg
-          >{{ me.city }}
+          >{{ me.branch }} · {{ me.city }}
         </p>
         <div class="search">
           <svg viewBox="0 0 24 24">
@@ -209,7 +365,7 @@
                 ? 'Ingen matchning.'
                 : onlyUnread
                   ? 'Du har inga olästa meddelanden.'
-                  : 'Inga andra medlemmar ännu. Be en träningskompis ange samma anläggning, ort och land.'
+                  : 'Inga andra medlemmar ännu. Be en träningskompis ange samma gym, område, ort och land.'
             }}
           </p>
           @if (query || onlyUnread) {
@@ -235,7 +391,7 @@
           <i [attr.data-tone]="tone(selected)">{{ initials(selected) }}</i>
           <div class="summary">
             <strong>{{ selected.fullName }}</strong>
-            <div class="clip">{{ me.gym }} · {{ me.city }}</div>
+            <div class="clip">{{ me.gym }} · {{ me.branch }} · {{ me.city }}</div>
           </div>
           @if (remaining) {
             <button type="button" class="jump" (click)="showUnread()" [disabled]="loading">
@@ -287,7 +443,7 @@
               <div class="intro">
                 <i [attr.data-tone]="tone(selected)">{{ initials(selected) }}</i>
                 <h2>Säg hej till {{ selected.fullName.split(' ')[0] }}!</h2>
-                <p>Ni tränar båda på {{ me.gym }}.</p>
+                <p>Ni tränar båda på {{ me.gym }} · {{ me.branch }}.</p>
                 <button
                   class="suggest"
                   (click)="draft = 'Hej! Vill du träna tillsammans någon dag?'; message.focus()"
@@ -320,7 +476,7 @@
         </form>
       } @else {
         <div class="empty">
-          <small>{{ me.gym }} · {{ me.city }}</small>
+          <small>{{ me.gym }} · {{ me.branch }} · {{ me.city }}</small>
           <h2>TRÄNA BÄTTRE<br /><em>TILLSAMMANS.</em></h2>
           @if (firstUnread; as next) {
             <p>

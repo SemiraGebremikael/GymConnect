@@ -29,6 +29,11 @@ namespace GymConnect.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Branch")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("branch");
+
                     b.Property<string>("City")
                         .IsRequired()
                         .HasColumnType("text")
@@ -111,6 +116,10 @@ namespace GymConnect.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("last_name");
+
+                    b.Property<DateTime?>("NextGymChangeAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_gym_change_at");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()

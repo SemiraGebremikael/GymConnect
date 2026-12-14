@@ -35,7 +35,7 @@ describe('Registration errors', () => {
       app.register = true;
       app.firstName = 'Test';
       app.lastName = 'Test';
-      app.gym = { name: 'sats', city: 'Upplands Väsby', country: 'Sverige' };
+      app.gym = { name: 'sats', city: 'Upplands Väsby', branch: 'Sigma', country: 'Sverige' };
       app.email = 'test@example.test';
       app.password = 'test1234';
       spyOn(window, 'fetch').and.resolveTo(new Response('', { status }));
@@ -51,7 +51,15 @@ describe('Conversation status', () => {
   it('distinguishes unread, opened and outgoing messages in the member list', () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance;
-    app.me = { id: 'me', fullName: 'Test', gym: 'SATS', city: 'Uppsala' };
+    app.me = {
+      id: 'me',
+      fullName: 'Test',
+      gym: 'SATS',
+      city: 'Uppsala',
+      branch: 'Centrum',
+      country: 'Sverige',
+      nextGymChangeAt: null,
+    };
     const createdAt = '2026-12-14T12:15:00Z';
     const lastMessage = { id: 'm', content: 'Hej', senderId: 'peer', createdAt, readAt: null };
     const member = { id: 'peer', fullName: 'Alex', unreadCount: 1, lastMessage };
@@ -62,7 +70,9 @@ describe('Conversation status', () => {
     app.members = [member];
     expect(status()).toContain('1 oläst');
     expect(fixture.nativeElement.querySelector('.person .dot')).toBeTruthy();
-    app.members = [{ ...member, unreadCount: 0, lastMessage: { ...lastMessage, readAt: createdAt } }];
+    app.members = [
+      { ...member, unreadCount: 0, lastMessage: { ...lastMessage, readAt: createdAt } },
+    ];
     expect(status()).toContain('Läst');
     expect(fixture.nativeElement.querySelector('.person .dot')).toBeNull();
     app.members = [{ ...member, unreadCount: 0, lastMessage: { ...lastMessage, senderId: 'me' } }];

@@ -32,6 +32,9 @@ namespace GymConnect.Api.Models
 
         public string PasswordHash { get; set; } = string.Empty;
 
+        [Column("next_gym_change_at")]
+        public DateTime? NextGymChangeAt { get; set; }
+
         [Column("gym_id")]
         public Guid GymId { get; set; }
 

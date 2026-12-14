@@ -1,6 +1,6 @@
 # GymConnect
 
-Medlemmar registrerar sin anläggning, ort och sitt land. Alla tre uppgifterna ska stämma överens för att två personer ska se varandra och kunna chatta. Stora och små bokstäver spelar ingen roll. Ange anläggningens namn, exempelvis SATS Odenplan, för att skilja filialer i samma stad åt.
+Medlemmar anger gym eller kedja, anläggning, ort och land. Alla fyra uppgifter måste stämma överens för att se varandra och chatta. Stora och små bokstäver samt extra mellanslag saknar betydelse. Ort och anläggning anges som fritext utan förslag.
 
 Gymtillhörigheten är självrapporterad. Vem som helst som anger samma uppgifter kan se namnen på medlemmarna. Meddelanden sparas i PostgreSQL och är tillgängliga för de två deltagarna via API:t. Appen visar ingen platsdata eller närvaro på gymmet.
 
@@ -42,3 +42,11 @@ Kör `dotnet ef database update` i GymConnect.Api före uppdateringen. Migrering
 Den senaste konversationen visas först. Inuti en konversation visas nyaste meddelandet längst ned. Den gröna pricken och antalet visar hur många meddelanden du har kvar att läsa. Läst gäller inkommande meddelanden. Ej sett och Seen visar om mottagaren har öppnat ditt senaste meddelande. Med filtret Olästa kan du visa bara de konversationerna. Tryck på antalet olästa i chatten för att hoppa till ett oläst meddelande. Om det finns äldre meddelanden kan du ladda dem med Visa äldre meddelanden.
 
 Seen anger den första gången meddelandet syntes i mottagarens aktiva chatt. Tiden lagras i UTC och visas i webbläsarens lokala tidszon. En visning bekräftar inte att personen läst texten. Utkast sparas i minnet när du byter chatt och rensas när du loggar ut eller laddar om sidan.
+
+## Min profil och gymbyte
+
+Klicka på ditt namn eller dina initialer i sidhuvudet för att öppna Min profil. Välj Ändra uppgifter och granska ändringarna innan du sparar. Landet behålls.
+
+Bara ett ändrat gymnamn startar en spärr på tre kalendermånader. Ort och anläggning kan ändras när som helst och påverkar inte spärrdatumet. Befintliga spärrdatum för gymnamnet behålls. Servern beräknar datumet i UTC och profilen visar lokal tid. Gamla meddelanden sparas men är bara tillgängliga mellan personer på samma anläggning.
+
+Kör `dotnet ef database update` i GymConnect.Api före start så att även migreringen GymBranch installeras. Äldre konton behöver välja anläggning innan medlemslistan och chattarna blir tillgängliga. Att fylla i en saknad anläggning på samma gym och ort ändrar inte datumet för nästa möjliga byte.

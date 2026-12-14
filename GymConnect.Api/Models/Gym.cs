@@ -14,6 +14,9 @@ namespace GymConnect.Api.Models
         [Column("name")]
 
         public string Name { get; set; } = string.Empty;
+        [Column("branch")]
+        public string Branch { get; set; } = string.Empty;
+
         [Required]
         [Column("country")]
 
