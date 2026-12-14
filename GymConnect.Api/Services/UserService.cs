@@ -1,99 +1,21 @@
-﻿using GymConnect.Api.Dto;
-using GymConnect.Api.Mappings;
+using System.Security.Claims;
 using GymConnect.Api.Models;
 using GymConnect.Api.Peristence;
-using Microsoft.EntityFrameworkCore;
-using System.Collections;
-using System.Diagnostics.Metrics;
-using System.Threading;
-using System.Xml.Linq;
-using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 
-namespace GymConnect.Api.Services
+namespace GymConnect.Api.Services;
+
+public static class MemberQueries
 {
-    public class UserService : IUserService
-    {
-        private readonly AppDbContext _context;
-        private readonly IConfiguration _config;
+    public static Guid AccountId(this ClaimsPrincipal principal) =>
+        Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-        public UserService(AppDbContext context, IConfiguration config)
-        {
-            _context = context;
-            _config = config;
-        }
-
-
-        public async Task<IEnumerable<UserDto>> GetAllUsersAsync(string gymName)
-        {
-            if (string.IsNullOrWhiteSpace(gymName))
-                return new List<UserDto>();
-
-            gymName = gymName.Trim();
-
-            var gymIds = await _context.gyms
-             .Where(g => EF.Functions.ILike(g.Name, gymName))
-             .Select(g => g.Id)
-             .ToListAsync();
-
-            var users = await _context.users
-                .Where(u => gymIds.Contains(u.GymId))
-                .Select(u => new UserDto
-                {
-                    Id = u.Id,
-                    FirstName = u.FirstName,
-                    LastName = u.LastName,
-                    FullName = $"{u.FirstName} {u.LastName}",
-                    Country = u.Gym!.Country,
-                    City = u.Gym!.City
-                })
-                .ToListAsync();
-  
-            return users;
-        }
-
-
-
-
-
-
-        public async Task<IEnumerable<UserDto>> SearchAsync(string query)
-        {
-            query = query?.ToLower() ?? "";
-
-            var users = await _context.users
-                .Include(u => u.Gym)
-                .Where(u =>
-                    u.FirstName.ToLower().Contains(query) ||
-                    u.LastName.ToLower().Contains(query) ||
-                    u.Gym.City.ToLower().Contains(query))
-                .ToListAsync();
-
-            return users.Select(u => new UserDto
-            {
-                Id = u.Id,
-                FirstName = u.FirstName,
-                LastName = u.LastName,
-                FullName = u.FirstName + " " + u.LastName,
-                City = u.Gym?.City ?? "",
-                Country = u.Gym?.Country ?? ""
-            });
-        }
-
-
-
-        //public async Task<UserResponseDto?> GetByEmailAsync(string email)
-        //{
-        //    var user = await _context.Users
-        //        .Include(u => u.Gym)
-        //        .ThenInclude(g => g.Members)
-        //        .FirstOrDefaultAsync(u => u.Email == email);
-
-        //    return user == null ? null : MapToDto(user);
-        //}
-
-
-
-    }
-
-
+    // Compare all three fields so duplicate gym records from older signups still work.
+    public static IQueryable<User> Peers(this AppDbContext db, Guid id) =>
+        from me in db.users
+        from other in db.users
+        where me.Id == id && other.Id != id
+            && me.Gym!.Name.Trim().ToLower() == other.Gym!.Name.Trim().ToLower()
+            && me.Gym.City.Trim().ToLower() == other.Gym.City.Trim().ToLower()
+            && me.Gym.Country.Trim().ToLower() == other.Gym.Country.Trim().ToLower()
+        select other;
 }

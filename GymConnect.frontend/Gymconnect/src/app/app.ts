@@ -1,16 +1,446 @@
-import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
-import { CommonModule } from '@angular/common';
-import { HttpClientModule } from '@angular/common/http';
-import { HeaderComponent } from './header/header.component';
+import { Component, HostListener, afterNextRender, NgZone, OnDestroy } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { HubConnection, HubConnectionBuilder, HttpTransportType } from '@microsoft/signalr';
+
+interface Member {
+  id: string;
+  fullName: string;
+}
+interface Conversation extends Member {
+  unreadCount: number;
+  lastMessage?: {
+    id: string;
+    senderId: string;
+    content: string;
+    createdAt: string;
+    readAt: string | null;
+  };
+}
+interface Receipt {
+  id: string;
+  readAt: string;
+}
+interface Profile extends Member {
+  gym: string;
+  city: string;
+}
+interface Message {
+  id: string;
+  sender: Member;
+  receiver: Member;
+  content: string;
+  createdAt: string;
+  readAt: string | null;
+}
 
 @Component({
   selector: 'app-root',
-  standalone: true,
-  imports: [RouterOutlet, CommonModule, HttpClientModule],
+  imports: [FormsModule, DatePipe],
   templateUrl: './app.html',
-  styleUrl: './app.scss'
 })
-export class App {
-  protected readonly title = ('Gymconnect');
+export class App implements OnDestroy {
+  register = false;
+  busy = false;
+  sending = false;
+  error = '';
+  email = '';
+  password = '';
+  firstName = '';
+  lastName = '';
+  gym = { name: '', city: '', country: 'Sverige' };
+  me?: Profile;
+  members: Conversation[] = [];
+  selected?: Member;
+  onlyUnread = false;
+  private refreshId = 0;
+  private readTimer?: number;
+  private pending = new Set<string>();
+  private drafts = new Map<string, string>();
+  private dateFormat = new Intl.DateTimeFormat('sv-SE', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  day(timestamp: string) {
+    return this.dateFormat.format(new Date(timestamp));
+  }
+  dayLabel(timestamp: string) {
+    const today = new Date();
+    const day = this.day(timestamp);
+    if (day === this.dateFormat.format(today)) return 'Idag';
+    today.setDate(today.getDate() - 1);
+    return day === this.dateFormat.format(today) ? 'Igår' : day;
+  }
+  get unreadCount() {
+    return this.members.reduce((n, m) => n + m.unreadCount, 0);
+  }
+  get latest() {
+    return this.members.find((m) => m.lastMessage);
+  }
+  get firstUnread() {
+    return this.members.find((m) => m.unreadCount);
+  }
+  get otherUnread() {
+    return this.members.some((m) => m.id !== this.selected?.id && m.unreadCount);
+  }
+
+  query = '';
+  draft = '';
+  messages: Message[] = [];
+  more = false;
+  page = 1;
+  loading = false;
+  offline = false;
+  private hub?: HubConnection;
+  private token = '';
+  private timer?: number;
+
+  constructor(zone: NgZone) {
+    afterNextRender(() => {
+      this.token = sessionStorage.getItem('gymconnect') || '';
+      if (this.token) zone.run(() => void this.open());
+    });
+  }
+
+  private async api<T>(path: string, body?: object): Promise<T> {
+    const token = this.token;
+    const response = await fetch('/api/' + path, {
+      method: body ? 'POST' : 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (response.status === 401) {
+      if (token && this.token === token) this.logout();
+      throw Error(token ? 'Logga in igen.' : 'Fel e-postadress eller lösenord.');
+    }
+    if (!response.ok) {
+      const status = response.status;
+      if (status === 400 || status === 409) {
+        const problem = await response.json().catch(() => null);
+        if (problem?.message) throw Error(problem.message);
+        if (status === 409) throw Error('E-postadressen används redan. Prova att logga in.');
+        if (problem?.errors?.Email) throw Error('Kontrollera e-postadressen.');
+        if (path === 'auth/register')
+          throw Error(
+            'Kontrollera att alla fält är ifyllda och att lösenordet har minst 8 tecken (max 72 byte).',
+          );
+      }
+      if (status === 403) throw Error('Åtkomst nekad (403). Öppna appen på nytt och logga in.');
+      if (status === 429) throw Error('För många försök. Vänta en stund och försök igen.');
+      const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+      if (status === 404 || status === 405 || status >= 500) {
+        const hint = local
+          ? 'Kontrollera att API:t körs på port 5218 och att PostgreSQL är igång med rätt anslutningssträng och tabeller.'
+          : 'Öppna appen på nytt och försök igen om en stund.';
+        throw Error('Serverfel (' + status + '). ' + hint);
+      }
+      throw Error('Begäran nekades (' + status + '). Kontrollera uppgifterna och försök igen.');
+    }
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+      throw Error(
+        'GymConnect fick inget API-svar. Kontrollera serveradressen och öppna appen igen.',
+      );
+    }
+    return response.json();
+  }
+
+  async submit() {
+    if (this.busy) return;
+    this.busy = true;
+    this.error = '';
+    try {
+      if (this.register) {
+        const fields = [
+          this.firstName,
+          this.lastName,
+          this.gym.name,
+          this.gym.city,
+          this.gym.country,
+        ];
+        if (fields.some((value) => !value.trim())) throw Error('Fyll i namn, gym, ort och land.');
+        if (this.password.length < 8 || new TextEncoder().encode(this.password).length > 72)
+          throw Error('Välj ett lösenord på minst 8 tecken och högst 72 byte.');
+      }
+      const data = { email: this.email.trim(), password: this.password };
+      const result = await this.api<{ accessToken: string }>(
+        'auth/' + (this.register ? 'register' : 'login'),
+        this.register
+          ? { ...data, firstName: this.firstName, lastName: this.lastName, gym: this.gym }
+          : data,
+      );
+      this.password = '';
+      this.token = result.accessToken;
+      sessionStorage.setItem('gymconnect', this.token);
+      await this.open();
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private fail(e: unknown) {
+    this.error =
+      e instanceof Error && !(e instanceof TypeError)
+        ? e.message
+        : 'Ingen kontakt med servern. Försök igen.';
+  }
+
+  private async open() {
+    const token = this.token;
+    try {
+      const profile = await this.api<Profile>('user/me');
+      if (this.token !== token) return;
+      this.me = profile;
+      const hub = (this.hub = new HubConnectionBuilder()
+        .withUrl('/hubs/chat', {
+          accessTokenFactory: () => token,
+          transport: HttpTransportType.LongPolling,
+        })
+        .withAutomaticReconnect()
+        .build());
+      hub.on('ReceiveMessage', (m: Message) => {
+        if (this.token !== token) return;
+        if (this.selected && [m.sender.id, m.receiver.id].includes(this.selected.id))
+          this.merge([m], true);
+        void this.refresh();
+      });
+      hub.on('MessagesRead', (receipts: Receipt[]) => {
+        if (this.token === token) this.received(receipts);
+      });
+      hub.onreconnecting(() => (this.offline = true));
+      hub.onreconnected(() => {
+        this.offline = false;
+        void this.refresh();
+        void this.history();
+      });
+      hub.onclose(() => {
+        if (this.hub === hub) this.offline = true;
+      });
+      this.timer = window.setInterval(() => {
+        void this.refresh();
+        if (this.offline) void this.history();
+        this.scheduleRead();
+      }, 15000);
+      await this.refresh();
+      if (this.token === token) {
+        try {
+          await hub.start();
+          if (this.hub === hub) void this.refresh();
+        } catch {
+          if (this.hub === hub) this.offline = true;
+        }
+      }
+    } catch (e) {
+      this.fail(e);
+      if (!this.me && this.token === token) {
+        this.error = 'Du är inloggad, men profilen kunde inte hämtas. ' + this.error;
+        this.register = false;
+      }
+    }
+  }
+
+  async refresh() {
+    const token = this.token;
+    try {
+      const version = ++this.refreshId;
+      const list = await this.api<Conversation[]>('user/GetAllUsers');
+      if (this.token === token && version === this.refreshId) {
+        this.members = list;
+        const latest = list.find((m) => m.id === this.selected?.id)?.lastMessage;
+        if (latest) {
+          const message = this.messages.find((m) => m.id === latest.id);
+          if (!message) void this.history();
+          else if (latest.readAt && !message.readAt) void this.history();
+        }
+      }
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  get filtered() {
+    const q = this.query.toLowerCase().trim();
+    return this.members.filter(
+      (m) => (!this.onlyUnread || m.unreadCount > 0) && m.fullName.toLowerCase().includes(q),
+    );
+  }
+  get remaining() {
+    return this.members.find((m) => m.id === this.selected?.id)?.unreadCount ?? 0;
+  }
+  async showUnread() {
+    const peer = this.selected;
+    const find = () => document.querySelector<HTMLElement>('.thread [data-unread]');
+    if (!find() && this.more && !this.loading) {
+      await this.history(this.page + 1);
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    if (this.selected === peer) find()?.scrollIntoView({ block: 'center' });
+  }
+
+  private received(receipts: Receipt[]) {
+    const dates = new Map(receipts.map((r) => [r.id, r.readAt]));
+    for (const m of this.messages) m.readAt ??= dates.get(m.id) ?? null;
+    void this.refresh();
+  }
+
+  @HostListener('document:visibilitychange')
+  @HostListener('window:focus')
+  @HostListener('window:resize')
+  scheduleRead() {
+    clearTimeout(this.readTimer);
+    if (this.selected && !document.hidden)
+      this.readTimer = window.setTimeout(() => void this.readVisible(), 250);
+  }
+  private async readVisible() {
+    const peer = this.selected;
+    const thread = document.querySelector<HTMLElement>('.thread');
+    if (!peer || !thread || document.hidden || !document.hasFocus()) return;
+    const rect = thread.getBoundingClientRect();
+    const ids: string[] = [];
+    for (const el of thread.querySelectorAll<HTMLElement>('[data-unread]')) {
+      const box = el.getBoundingClientRect();
+      const id = el.dataset['unread']!;
+      const visible =
+        Math.min(box.bottom, rect.bottom, window.innerHeight) - Math.max(box.top, rect.top, 0);
+      if (visible >= Math.min(32, box.height) && box.height > 0 && !this.pending.has(id))
+        ids.push(id);
+      if (ids.length === 100) break;
+    }
+    if (!ids.length) return;
+    const token = this.token;
+    ids.forEach((id) => this.pending.add(id));
+    try {
+      const receipts = await this.api<Receipt[]>('message/read', {
+        senderId: peer.id,
+        messageIds: ids,
+      });
+      if (token === this.token) this.received(receipts);
+    } catch (e) {
+      if (peer === this.selected) this.fail(e);
+    } finally {
+      ids.forEach((id) => this.pending.delete(id));
+    }
+  }
+
+  tone(m: Member) {
+    // Keep an avatar's colour when the inbox is sorted or filtered.
+    return m.id.charCodeAt(0) % 5;
+  }
+
+  initials(m: Member) {
+    return m.fullName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((s) => s[0])
+      .join('')
+      .toUpperCase();
+  }
+
+  select(m?: Member) {
+    if (m && m.id === this.selected?.id) return;
+    if (this.selected) this.drafts.set(this.selected.id, this.draft);
+    this.selected = m ? { ...m } : undefined;
+    this.draft = m ? (this.drafts.get(m.id) ?? '') : '';
+    this.error = '';
+    this.messages = [];
+    this.page = 1;
+    this.more = this.sending = this.loading = false;
+    void this.history();
+  }
+
+  async history(page = 1) {
+    const peer = this.selected;
+    if (!peer || this.loading) return;
+    this.loading = true;
+    try {
+      const batch = await this.api<Message[]>(
+        'message/GetConversation?otherUserId=' + peer.id + '&page=' + page,
+      );
+      if (this.selected !== peer) return;
+      if (page >= this.page) {
+        this.page = page;
+        this.more = batch.length === 20;
+      }
+      const thread = document.querySelector<HTMLElement>('.thread');
+      const height = thread?.scrollHeight ?? 0;
+      this.merge(batch, page === 1);
+      if (page > 1 && thread)
+        setTimeout(() => {
+          if (this.selected === peer) thread.scrollTop += thread.scrollHeight - height;
+        });
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      if (this.selected === peer) this.loading = false;
+    }
+  }
+  private merge(batch: Message[], scroll: boolean) {
+    const unique = new Map(this.messages.map((m) => [m.id, m]));
+    const count = unique.size;
+    const thread = document.querySelector<HTMLElement>('.thread');
+    const follow =
+      !count ||
+      !thread ||
+      thread.scrollHeight - thread.scrollTop - thread.clientHeight < 75 ||
+      batch[0]?.sender.id === this.me?.id;
+    for (const m of batch) {
+      m.readAt ??= unique.get(m.id)?.readAt ?? null;
+      unique.set(m.id, m);
+    }
+    this.messages = [...unique.values()].sort(
+      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
+    );
+    this.scheduleRead();
+    if (scroll && follow && unique.size > count) {
+      const current = this.selected;
+      setTimeout(() => {
+        if (this.selected === current)
+          document.getElementById('bottom')?.scrollIntoView({ block: 'nearest' });
+      });
+    }
+  }
+  async send() {
+    const peer = this.selected,
+      content = this.draft.trim();
+    if (!peer || !content || this.sending) return;
+    this.sending = true;
+    this.error = '';
+    try {
+      const m = await this.api<Message>('message/SendMessage', { receiverId: peer.id, content });
+      void this.refresh();
+      if (this.drafts.get(peer.id)?.trim() === content) this.drafts.delete(peer.id);
+      if (peer === this.selected) {
+        this.merge([m], true);
+        this.draft = '';
+      }
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      if (peer === this.selected) this.sending = false;
+    }
+  }
+  logout() {
+    this.token = '';
+    sessionStorage.removeItem('gymconnect');
+    this.ngOnDestroy();
+    this.me = undefined;
+    this.select();
+    this.members = [];
+    this.drafts.clear();
+    this.onlyUnread = false;
+    this.query = this.email = this.firstName = this.lastName = '';
+    this.gym = { name: '', city: '', country: 'Sverige' };
+    this.register = this.offline = false;
+  }
+  ngOnDestroy() {
+    clearInterval(this.timer);
+    clearTimeout(this.readTimer);
+    void this.hub?.stop();
+    this.hub = undefined;
+  }
 }

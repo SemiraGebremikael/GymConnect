@@ -1,62 +1,45 @@
-﻿using GymConnect.Api.Dto;
-using GymConnect.Api.Models;
+using GymConnect.Api.Peristence;
 using GymConnect.Api.Services;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System;
-using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 
-namespace GymConnect.Api.Controllers
+namespace GymConnect.Api.Controllers;
+
+[ApiController, Route("api/user")]
+public class UserController(AppDbContext db) : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class UserController : ControllerBase
+    [HttpGet("me")]
+    public async Task<IActionResult> Me()
     {
-        private readonly IUserService _userService ;
+        var id = User.AccountId();
+        var profile = await db.users.Where(u => u.Id == id)
+            .Select(u => new { u.Id, FullName = u.FirstName + " " + u.LastName,
+                Gym = u.Gym!.Name, u.Gym.City }).SingleOrDefaultAsync();
+        return profile == null ? Unauthorized() : Ok(profile);
+    }
 
-        public UserController(IUserService userService)
+    [HttpGet("GetAllUsers"), HttpGet("Search")]
+    public async Task<IActionResult> Members(string query = "")
+    {
+        var id = User.AccountId();
+        var members = db.Peers(id);
+        if (!string.IsNullOrWhiteSpace(query))
+            members = members.Where(u => (u.FirstName + " " + u.LastName).ToLower().Contains(query.Trim().ToLower()));
+        var inbox = members.Select(u => new
         {
-            _userService = userService;
-        }
-
-
-        [HttpGet("GetAllUsers")]
-       public async Task<ActionResult<IEnumerable<UserDto>>> GetAllUsers( string gymName)
-        {
-            try
-            {
-                var resualt = await _userService.GetAllUsersAsync(gymName);
-                if (!resualt.Any())
-                    return NotFound("No users were found for that gym.");
-                return Ok(resualt);
-
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-        }
-
-        [HttpGet("Search")]
-        public async Task<IActionResult> SearchUsers([FromQuery] string query = "")
-        {
-            try
-            {
-                var result = await _userService.SearchAsync(query);
-
-                if (!result.Any())
-                    return NotFound("No users were found ");
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new { error = ex.Message });
-            }
-        }
-
-
-
-
+            u.Id,
+            FullName = u.FirstName + " " + u.LastName,
+            UnreadCount = db.messages.Count(m => m.ReceiverId == id && m.SenderId == u.Id && m.ReadAt == null),
+            LastMessage = db.messages.Where(m =>
+                    (m.ReceiverId == id && m.SenderId == u.Id) ||
+                    (m.SenderId == id && m.ReceiverId == u.Id))
+                .OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id)
+                .Select(m => new { m.Id, m.SenderId, m.CreatedAt, m.ReadAt,
+                    Content = m.Content.Substring(0, 100) })
+                .FirstOrDefault()
+        });
+        return Ok(await inbox.OrderByDescending(u => u.LastMessage != null)
+            .ThenByDescending(u => u.LastMessage!.CreatedAt)
+            .ThenBy(u => u.FullName).ThenBy(u => u.Id).ToListAsync());
     }
 }

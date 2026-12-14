@@ -1,16 +1,8 @@
-﻿using GymConnect.Api.Models;
+using GymConnect.Api.Models;
+namespace GymConnect.Api.Services;
 
-namespace GymConnect.Api.Services
+public interface IAuthService
 {
-    public interface IAuthService
-    {
-        Task RegisterAsync(User user);
-        //Task<string> LoginAsync(string email, string password);
-        //Task<UserResponseDto?> GetByIdAsync(Guid userId);
-
-
-        //Task<UserResponseDto?> GetByEmailAsync(string email);
-        //Task<bool> ValidateCredentialsAsync(string email, string password);
-
-    }
+    Task RegisterAsync(User user);
+    Task<User?> LoginAsync(string email, string password);
 }
