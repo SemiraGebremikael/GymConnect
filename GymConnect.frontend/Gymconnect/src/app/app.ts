@@ -3,7 +3,28 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HubConnection, HubConnectionBuilder, HttpTransportType } from '@microsoft/signalr';
 
+interface Workout {
+  id: string;
+  title: string;
+  host: string;
+  start: string;
+  joined: boolean;
+  participants: string[];
+}
+interface GroupPost {
+  id: string;
+  author: string;
+  created: string;
+  text: string;
+}
 interface Member {
+  photo?: string;
+  goal?: string;
+  level?: string;
+  schedule?: string;
+  seeking?: boolean;
+  bio?: string;
+  online?: boolean;
   id: string;
   fullName: string;
 }
@@ -22,6 +43,10 @@ interface Receipt {
   readAt: string;
 }
 interface Profile extends Member {
+  firstName?: string;
+  lastName?: string;
+  emailVerified?: boolean;
+  showOnline?: boolean;
   gym: string;
   city: string;
   branch: string;
@@ -29,6 +54,7 @@ interface Profile extends Member {
   nextGymChangeAt: string | null;
 }
 interface Message {
+  image?: string;
   id: string;
   sender: Member;
   receiver: Member;
@@ -43,6 +69,343 @@ interface Message {
   templateUrl: './app.html',
 })
 export class App implements OnDestroy {
+  panel = '';
+  panelError = '';
+  notice = '';
+  working = false;
+  form: Partial<Profile> = {};
+  blocks: Member[] = [];
+  code = '';
+  secret = '';
+  reason = '';
+  typingId = '';
+  typingUntil = 0;
+  lastTyped = 0;
+  image = '';
+  showTools = false;
+  alerts = false;
+  light = false;
+  matches = false;
+  workouts: Workout[] = [];
+  group?: Workout;
+  posts: GroupPost[] = [];
+  postText = '';
+  invitees: string[] = [];
+  title = '';
+  start = '';
+  private workoutVersion = 0;
+  private postVersion = 0;
+  private modalVersion = 0;
+  get currentPeer() {
+    return this.members.find((m) => m.id === this.selected?.id) ?? this.selected;
+  }
+  get pendingWorkouts() {
+    return this.workouts.filter((w) => !w.joined && Date.parse(w.start) > Date.now()).length;
+  }
+  get typing() {
+    return this.typingId === this.selected?.id && Date.now() < this.typingUntil;
+  }
+  get dialog() {
+    return document.querySelector<HTMLDialogElement>('#community');
+  }
+  memberName(id: string) {
+    return id === this.me?.id
+      ? 'Du'
+      : (this.members.find((m) => m.id === id)?.fullName ?? 'Tidigare medlem');
+  }
+
+  openPanel(panel: string) {
+    this.modalVersion++;
+    this.panel = panel;
+    this.notice = this.panelError = this.reason = this.secret = this.code = '';
+    this.working = false;
+    if (panel === 'profile') this.form = { ...this.me };
+    if (panel === 'settings') {
+      this.blocks = [];
+      void this.perform(async () => {
+        this.blocks = await this.api<Member[]>('community/blocks');
+      });
+    }
+    if (panel === 'workouts') {
+      this.group = undefined;
+      this.posts = [];
+      void this.loadWorkouts();
+    }
+    if (panel === 'invite') {
+      this.invitees = this.selected ? [this.selected.id] : [];
+      this.title = this.start = '';
+    }
+    this.dialog?.showModal();
+    this.dialog?.scrollTo(0, 0);
+  }
+  closePanel() {
+    this.modalVersion++;
+    this.dialog?.close();
+    this.panel = this.secret = this.code = this.reason = this.postText = '';
+    this.scheduleRead();
+    this.group = undefined;
+    this.form = {};
+    this.blocks = [];
+    this.posts = [];
+    this.working = false;
+  }
+  async perform(action: () => Promise<void>) {
+    if (this.working) return;
+    const version = this.modalVersion;
+    this.working = true;
+    this.notice = this.panelError = '';
+    try {
+      await action();
+    } catch (e) {
+      if (version === this.modalVersion)
+        this.panelError =
+          e instanceof Error && !(e instanceof TypeError)
+            ? e.message
+            : 'Ingen kontakt med servern. Försök igen.';
+    } finally {
+      if (version === this.modalVersion) this.working = false;
+    }
+  }
+  account(action: string) {
+    void this.perform(async () => {
+      const token = this.token;
+      await this.api('account/' + action, {
+        email: this.email.trim(),
+        value: this.code.trim(),
+        password: this.secret,
+      });
+      if (token !== this.token) return;
+      this.secret = this.code = '';
+      if (action === 'delete') {
+        this.logout();
+        return;
+      }
+      if (action === 'forgot' || action === 'verify') {
+        this.panel = action === 'forgot' ? 'reset' : 'confirm';
+        this.notice =
+          action === 'forgot'
+            ? 'Om kontot finns får du en kod via e-post. Den gäller i 15 minuter.'
+            : 'Kontrollera din e-post. Koden gäller i 15 minuter.';
+      } else if (action === 'reset') {
+        this.register = false;
+        this.panel = 'complete';
+        this.notice = 'Lösenordet är ändrat. Logga in med det nya lösenordet.';
+      } else {
+        await this.syncProfile();
+        this.openPanel('settings');
+        this.notice = 'Din e-postadress är verifierad.';
+      }
+    });
+  }
+  saveProfile() {
+    void this.perform(async () => {
+      const { firstName, lastName, bio, photo, goal, level, schedule, seeking, showOnline } =
+        this.form;
+      await this.api('community/profile', {
+        firstName,
+        lastName,
+        bio,
+        photo,
+        goal,
+        level,
+        schedule,
+        seeking,
+        showOnline,
+      });
+      await this.syncProfile();
+      this.closePanel();
+    });
+  }
+  act(action: string, target: string) {
+    void this.perform(async () => {
+      await this.api('community/action', { action, target, reason: this.reason });
+      if (action === 'report') {
+        this.panel = 'complete';
+        this.notice = 'Din rapport har sparats för granskning.';
+        return;
+      }
+      if (action === 'unblock') this.blocks = this.blocks.filter((b) => b.id !== target);
+      else {
+        this.closePanel();
+        this.select();
+        this.drafts.delete(target);
+      }
+      await this.refresh();
+      await this.loadWorkouts();
+    });
+  }
+  async picture(input: HTMLInputElement, profile: boolean) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const peer = this.selected,
+      version = this.modalVersion;
+    try {
+      if (!['image/jpeg', 'image/webp', 'image/png'].includes(file.type) || file.size > 8000000)
+        throw Error();
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, (profile ? 148 : 900) / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      let value = '';
+      for (const q of [0.8, 0.6, 0.4, 0.25]) {
+        value = canvas.toDataURL('image/jpeg', q);
+        if (value.length <= (profile ? 32000 : 280000)) {
+          if (profile && version === this.modalVersion) this.form.photo = value;
+          if (!profile && peer === this.selected) this.image = value;
+          this.panelError = this.error = '';
+          return;
+        }
+      }
+      throw Error();
+    } catch {
+      const msg = 'Välj en mindre JPG-, PNG- eller WebP-bild (max 8 MB).';
+      if (profile) this.panelError = msg;
+      else this.error = msg;
+    }
+  }
+  typingNow() {
+    if (!this.selected || Date.now() - this.lastTyped < 2000 || !this.draft.trim()) return;
+    this.lastTyped = Date.now();
+    void this.api('community/typing', { target: this.selected.id, action: 'typing' }).catch(
+      () => {},
+    );
+  }
+  toggleTheme() {
+    this.light = !this.light;
+    document.documentElement.classList.toggle('light', this.light);
+    localStorage.setItem('gym-theme', this.light ? 'light' : 'dark');
+  }
+  async toggleAlerts() {
+    if (
+      !this.alerts &&
+      (!('Notification' in window) || (await Notification.requestPermission()) !== 'granted')
+    ) {
+      this.panelError =
+        'Tillåt notiser i webbläsaren. Vissa webbläsare kräver att appen öppnas i en egen flik.';
+      return;
+    }
+    this.alerts = !this.alerts;
+    sessionStorage.setItem('gym-alerts', String(this.alerts));
+  }
+  notify(text: string) {
+    if (
+      this.alerts &&
+      document.hidden &&
+      'Notification' in window &&
+      Notification.permission === 'granted'
+    ) {
+      try {
+        new Notification('GymConnect', { body: text });
+      } catch {
+        this.alerts = false;
+      }
+    }
+  }
+  score(m: Member) {
+    return [
+      m.goal && m.goal === this.me?.goal,
+      m.schedule && m.schedule === this.me?.schedule,
+      m.level && m.level === this.me?.level,
+    ].filter(Boolean).length;
+  }
+  async loadWorkouts() {
+    const version = ++this.workoutVersion;
+    if (!this.me?.branch) {
+      this.workouts = [];
+      return;
+    }
+    try {
+      const list = await this.api<Workout[]>('workouts');
+      if (version !== this.workoutVersion) return;
+      const previous = this.workouts;
+      this.workouts = list.sort(
+        (a, b) => +(Date.parse(a.start) < Date.now()) - +(Date.parse(b.start) < Date.now()),
+      );
+      if (list.some((w) => !w.joined && !previous.some((old) => old.id === w.id)))
+        this.notify('Ny inbjudan till ett träningspass');
+      if (this.panel === 'group' && this.group) {
+        if (!list.some((w) => w.id === this.group?.id && w.joined)) {
+          this.openPanel('workouts');
+          return;
+        }
+        await this.loadPosts(this.group.id);
+      }
+    } catch {
+      if (this.panel === 'workouts' || this.panel === 'group')
+        this.panelError = 'Kunde inte hämta passen.';
+    }
+  }
+  toggleInvite(id: string) {
+    this.invitees = this.invitees.includes(id)
+      ? this.invitees.filter((i) => i !== id)
+      : [...this.invitees, id];
+  }
+  invite() {
+    void this.perform(async () => {
+      await this.api('workouts', {
+        members: this.invitees,
+        title: this.title,
+        start: new Date(this.start).toISOString(),
+      });
+      this.openPanel('workouts');
+      this.notice = 'Inbjudan skickad.';
+    });
+  }
+  respond(w: Workout, join: boolean) {
+    if (
+      !join &&
+      !window.confirm(
+        w.host === this.me?.id
+          ? 'Ställa in passet och ta bort gruppchatten?'
+          : 'Lämna eller tacka nej till passet?',
+      )
+    )
+      return;
+    void this.perform(async () => {
+      await this.api('workouts/' + w.id + '/answer', { join });
+      await this.loadWorkouts();
+    });
+  }
+  openGroup(w: Workout) {
+    this.group = w;
+    this.posts = [];
+    this.postText = '';
+    this.openPanel('group');
+    void this.loadPosts(w.id);
+  }
+  async loadPosts(id: string) {
+    const version = ++this.postVersion;
+    try {
+      const posts = await this.api<GroupPost[]>('workouts/' + id + '/posts');
+      if (this.panel === 'group' && this.group?.id === id && version === this.postVersion) {
+        const changed = posts.at(-1)?.id !== this.posts.at(-1)?.id;
+        this.posts = posts;
+        if (changed)
+          requestAnimationFrame(() =>
+            document
+              .querySelector('.posts article:last-child')
+              ?.scrollIntoView({ block: 'nearest' }),
+          );
+      }
+    } catch {
+      if (this.group?.id === id) this.panelError = 'Kunde inte hämta gruppchatten.';
+    }
+  }
+  sendPost() {
+    const id = this.group?.id;
+    if (!id) return;
+    void this.perform(async () => {
+      await this.api('workouts/' + id + '/posts', { text: this.postText });
+      if (this.group?.id === id) {
+        this.postText = '';
+        await this.loadPosts(id);
+      }
+    });
+  }
   register = false;
   busy = false;
   sending = false;
@@ -125,6 +488,7 @@ export class App implements OnDestroy {
     }
     this.select();
     this.query = '';
+    this.matches = false;
     this.onlyUnread = false;
     this.profileOpen = false;
     if (location.hash !== '#chattar') location.hash = 'chattar';
@@ -138,6 +502,7 @@ export class App implements OnDestroy {
 
   @HostListener('window:hashchange')
   navigateProfile() {
+    if (this.panel) this.closePanel();
     this.profileOpen = location.hash === '#profil';
     this.gymStep = 'view';
     this.gymSaved = false;
@@ -158,13 +523,18 @@ export class App implements OnDestroy {
     ) {
       this.select();
       this.drafts.clear();
+      this.workouts = [];
+      this.posts = [];
+      if (this.panel) this.closePanel();
       this.members = [];
+      this.matches = false;
       this.onlyUnread = false;
       this.query = '';
       this.gymStep = 'view';
       this.newGym = '';
       this.me = profile;
       this.resetRefresh();
+      void this.loadWorkouts();
       void this.refresh();
     } else this.me = profile;
   }
@@ -237,6 +607,9 @@ export class App implements OnDestroy {
 
   constructor(zone: NgZone) {
     afterNextRender(() => {
+      this.light = localStorage.getItem('gym-theme') === 'light';
+      document.documentElement.classList.toggle('light', this.light);
+      this.alerts = sessionStorage.getItem('gym-alerts') === 'true';
       this.token = sessionStorage.getItem('gymconnect') || '';
       if (this.token) zone.run(() => void this.open());
     });
@@ -347,11 +720,33 @@ export class App implements OnDestroy {
         })
         .withAutomaticReconnect()
         .build());
+      hub.on('MembersChanged', () => {
+        if (token === this.token) {
+          void this.refresh();
+          void this.loadWorkouts();
+        }
+      });
+      hub.on('WorkoutsChanged', () => {
+        if (token === this.token) void this.loadWorkouts();
+      });
+      hub.on('Typing', (id: string) => {
+        if (token !== this.token || this.selected?.id !== id) return;
+        this.typingId = id;
+        this.typingUntil = Date.now() + 3200;
+        setTimeout(() => {
+          if (Date.now() >= this.typingUntil) this.typingId = '';
+        }, 3300);
+      });
+      void this.loadWorkouts();
       hub.on('GymChanged', () => {
         if (this.token === token && !this.savingGym) void this.syncProfile();
       });
       hub.on('ReceiveMessage', (m: Message) => {
         if (this.token !== token) return;
+        if (m.receiver.id === this.me?.id) {
+          this.notify('Du har fått ett nytt meddelande');
+          this.typingId = '';
+        }
         if (this.selected && [m.sender.id, m.receiver.id].includes(this.selected.id))
           this.merge([m], true);
         void this.refresh();
@@ -371,6 +766,7 @@ export class App implements OnDestroy {
       });
       this.timer = window.setInterval(() => {
         void this.refresh();
+        void this.loadWorkouts();
         if (this.offline) void this.history();
         this.scheduleRead();
       }, 15000);
@@ -419,6 +815,8 @@ export class App implements OnDestroy {
       );
       if (this.token === token && version === this.refreshId) {
         this.members = list;
+        if (this.panel === 'invite')
+          this.invitees = this.invitees.filter((id) => list.some((m) => m.id === id));
         if (this.refreshState === 'loading') {
           this.refreshState = 'done';
           this.refreshTimer = window.setTimeout(() => (this.refreshState = 'idle'), 3000);
@@ -442,9 +840,12 @@ export class App implements OnDestroy {
 
   get filtered() {
     const q = this.query.toLowerCase().trim();
-    return this.members.filter(
+    const results = this.members.filter(
       (m) => (!this.onlyUnread || m.unreadCount > 0) && m.fullName.toLowerCase().includes(q),
     );
+    return this.matches
+      ? results.filter((m) => m.seeking).sort((a, b) => this.score(b) - this.score(a))
+      : results;
   }
   get remaining() {
     return this.members.find((m) => m.id === this.selected?.id)?.unreadCount ?? 0;
@@ -476,7 +877,7 @@ export class App implements OnDestroy {
   private async readVisible() {
     const peer = this.selected;
     const thread = document.querySelector<HTMLElement>('.thread');
-    if (!peer || !thread || document.hidden || !document.hasFocus()) return;
+    if (!peer || !thread || this.panel || document.hidden || !document.hasFocus()) return;
     const rect = thread.getBoundingClientRect();
     const ids: string[] = [];
     for (const el of thread.querySelectorAll<HTMLElement>('[data-unread]')) {
@@ -521,6 +922,12 @@ export class App implements OnDestroy {
   select(m?: Member) {
     if (m && m.id === this.selected?.id) return;
     if (this.selected) this.drafts.set(this.selected.id, this.draft);
+    if (this.panel === 'peer' || this.panel === 'report' || this.panel === 'block')
+      this.closePanel();
+    this.image = '';
+    this.showTools = false;
+    this.typingId = '';
+    this.lastTyped = 0;
     this.selected = m ? { ...m } : undefined;
     this.draft = m ? (this.drafts.get(m.id) ?? '') : '';
     this.error = '';
@@ -583,17 +990,23 @@ export class App implements OnDestroy {
   }
   async send() {
     const peer = this.selected,
-      content = this.draft.trim();
+      content = this.draft.trim() || (this.image ? 'Bild' : '');
     if (!peer || !content || this.sending) return;
     this.sending = true;
     this.error = '';
     try {
-      const m = await this.api<Message>('message/SendMessage', { receiverId: peer.id, content });
+      const m = await this.api<Message>('message/SendMessage', {
+        receiverId: peer.id,
+        content,
+        image: this.image,
+      });
       void this.refresh();
       if (this.drafts.get(peer.id)?.trim() === content) this.drafts.delete(peer.id);
       if (peer === this.selected) {
         this.merge([m], true);
         this.draft = '';
+        this.image = '';
+        this.showTools = false;
       }
     } catch (e) {
       this.fail(e);
@@ -602,6 +1015,11 @@ export class App implements OnDestroy {
     }
   }
   logout() {
+    this.closePanel();
+    this.workoutVersion++;
+    this.workouts = [];
+    this.alerts = false;
+    sessionStorage.removeItem('gym-alerts');
     this.token = '';
     sessionStorage.removeItem('gymconnect');
     this.ngOnDestroy();
@@ -612,6 +1030,7 @@ export class App implements OnDestroy {
     this.select();
     this.members = [];
     this.drafts.clear();
+    this.matches = false;
     this.onlyUnread = false;
     this.query = this.email = this.firstName = this.lastName = '';
     this.gym = { name: '', city: '', branch: '', country: 'Sverige' };

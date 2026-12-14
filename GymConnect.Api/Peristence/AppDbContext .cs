@@ -7,6 +7,9 @@ public class AppDbContext :DbContext
     public AppDbContext() { }
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
+    public DbSet<MemberAction> Actions => Set<MemberAction>();
+    public DbSet<Workout> Workouts => Set<Workout>();
+    public DbSet<GroupPost> Posts => Set<GroupPost>();
     public DbSet<User> users { get; set; }
     public DbSet<Gym> gyms { get; set; }
     public DbSet<Message> messages { get; set; }
@@ -14,6 +17,9 @@ public class AppDbContext :DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<MemberAction>().HasIndex(a => new { a.Actor, a.Target, a.Block });
+        modelBuilder.Entity<GroupPost>().HasOne<Workout>().WithMany().HasForeignKey(p => p.WorkoutId);
+        modelBuilder.Entity<GroupPost>().HasIndex(p => new { p.WorkoutId, p.Created });
         modelBuilder.Entity<Message>().HasIndex(m => new { m.ReceiverId, m.SenderId, m.CreatedAt });
 
 

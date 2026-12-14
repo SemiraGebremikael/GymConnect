@@ -9,14 +9,15 @@ using Microsoft.EntityFrameworkCore;
 namespace GymConnect.Api.Controllers;
 
 [ApiController, Route("api/user")]
-public class UserController(AppDbContext db) : ControllerBase
+public class UserController(AppDbContext db, IConfiguration config) : ControllerBase
 {
     [HttpGet("me")]
     public async Task<IActionResult> Me()
     {
         var id = User.AccountId();
         var profile = await db.users.Where(u => u.Id == id)
-            .Select(u => new { u.Id, FullName = u.FirstName + " " + u.LastName,
+            .Select(u => new { u.Id, u.FirstName, u.LastName, u.Bio, u.Photo, u.Level, u.Goal, u.Schedule,
+                u.Seeking, u.ShowOnline, u.EmailVerified, FullName = u.FirstName + " " + u.LastName,
                 Gym = u.Gym!.Name, u.Gym.Branch, u.Gym.City, u.Gym.Country, u.NextGymChangeAt }).SingleOrDefaultAsync();
         return profile == null ? Unauthorized() : Ok(profile);
     }
@@ -47,6 +48,7 @@ public class UserController(AppDbContext db) : ControllerBase
         };
         static bool Same(string a, string b) =>
             string.Equals(MemberQueries.Clean(a), b, StringComparison.OrdinalIgnoreCase);
+        MemberQueries.ApplyAreaAlias(target,config);
         var nameChanged = !Same(current.Name, target.Name);
         if (nameChanged && user.NextGymChangeAt > now)
             return Conflict(new { message = "Du kan bara ändra gymnamnet en gång var tredje månad.", user.NextGymChangeAt });
@@ -67,12 +69,15 @@ public class UserController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> Members(string query = "")
     {
         var id = User.AccountId();
+        await db.users.Where(u => u.Id == id && u.ShowOnline)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.ActiveAt, DateTime.UtcNow));
         var members = db.Peers(id);
         if (!string.IsNullOrWhiteSpace(query))
             members = members.Where(u => (u.FirstName + " " + u.LastName).ToLower().Contains(query.Trim().ToLower()));
         var inbox = members.Select(u => new
         {
-            u.Id,
+            u.Id, u.Goal, u.Level, u.Schedule, u.Seeking, u.Bio, u.Photo,
+            Online = u.ShowOnline && u.ActiveAt > DateTime.UtcNow.AddSeconds(-45),
             FullName = u.FirstName + " " + u.LastName,
             UnreadCount = db.messages.Count(m => m.ReceiverId == id && m.SenderId == u.Id && m.ReadAt == null),
             LastMessage = db.messages.Where(m =>

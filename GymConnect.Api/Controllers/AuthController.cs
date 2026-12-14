@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace GymConnect.Api.Controllers;
 
-[ApiController, AllowAnonymous, Route("api/auth")]
+[ApiController, AllowAnonymous, Route("api/auth"), Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("login")]
 public class AuthController(IAuthService auth) : ControllerBase
 {
     public record LoginRequest([Required, EmailAddress] string Email, [Required] string Password);
@@ -19,7 +19,7 @@ public class AuthController(IAuthService auth) : ControllerBase
     public async Task<IActionResult> Login(LoginRequest request)
     {
         var user = await auth.LoginAsync(request.Email.Trim().ToLowerInvariant(), request.Password);
-        return user == null ? Unauthorized() : Session(user.Id);
+        return user == null ? Unauthorized() : Session(user);
     }
 
     [HttpPost("register")]
@@ -46,12 +46,12 @@ public class AuthController(IAuthService auth) : ControllerBase
         };
         try { await auth.RegisterAsync(user); }
         catch (ArgumentException ex) { return Conflict(new { message = ex.Message }); }
-        return Session(user.Id);
+        return Session(user);
     }
 
-    private IActionResult Session(Guid id)
+    private IActionResult Session(User account)
     {
-        var identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, id.ToString()) },
+        var identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, account.Id.ToString()), new Claim("session", account.SessionId.ToString()) },
             BearerTokenDefaults.AuthenticationScheme);
         return SignIn(new ClaimsPrincipal(identity), BearerTokenDefaults.AuthenticationScheme);
     }

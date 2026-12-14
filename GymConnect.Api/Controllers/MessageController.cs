@@ -14,12 +14,12 @@ public class MessageController(AppDbContext db, IMessageService messages, IHubCo
     [HttpPost("SendMessage")]
     public async Task<IActionResult> SendMessage(MessageRequestDto request)
     {
-        if (string.IsNullOrWhiteSpace(request.Content) || request.Content.Length > 2000)
+        if (string.IsNullOrWhiteSpace(request.Content) || request.Content.Length > 2000 || !CommunityController.ValidImage(request.Image, 280000))
             return BadRequest();
         var id = User.AccountId();
         try
         {
-            var result = await messages.SendMessageAsync(id, request.ReceiverId, request.Content.Trim());
+            var result = await messages.SendMessageAsync(id, request.ReceiverId, request.Content.Trim(), request.Image);
             await hub.Clients.Users(id.ToString(), request.ReceiverId.ToString())
                 .SendAsync("ReceiveMessage", result);
             return Ok(result);

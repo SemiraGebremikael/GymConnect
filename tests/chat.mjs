@@ -19,7 +19,7 @@ async function request(path, token, body, status = 200) {
 }
 async function account(firstName, city, name = gym, branch = "Centrum") {
   const credentials = {
-    email: firstName + gym + "@example.com",
+    email: firstName + randomUUID() + "@example.com",
     password: randomUUID(),
   };
   await request("auth/register", null, {
@@ -206,3 +206,86 @@ assert.equal(another.nextGymChangeAt, renamed.nextGymChangeAt);
 await request(change, sigma.token, same, 409);
 assert.equal((await request("user/me", sigma.token)).branch, "Parken");
 console.log("Only gym name changes start the three-month cooldown");
+
+// Community features and access boundaries.
+const studio = randomUUID();
+assert.equal("gymVerified" in a, false);
+assert.equal(typeof a.emailVerified, "boolean");
+await request("account/gym", a.token, { value: "test" }, 404);
+const host = await account("Pat", "Lund", studio);
+const guest = await account("Kim", "Lund", studio);
+const friend = await account("Alex", "Lund", studio);
+const outsider = await account("Lee", "Kiruna", studio);
+const details = {
+  firstName: "Kim",
+  lastName: "Test",
+  bio: "Springer gärna",
+  photo: "",
+  level: "Van",
+  goal: "Kondition",
+  schedule: "Morgon",
+  seeking: true,
+  showOnline: false,
+};
+await request("community/profile", guest.token, details);
+const kim = (await inbox(host)).find((member) => member.id === guest.id);
+assert.equal(kim.bio, details.bio);
+assert.equal(kim.seeking, true);
+assert.equal(kim.online, false);
+assert.equal(kim.email, undefined);
+const invite = {
+  title: "Löpning",
+  start: new Date(Date.now() + 3600000).toISOString(),
+  members: [guest.id, friend.id],
+};
+await request(
+  "workouts",
+  host.token,
+  { ...invite, members: [outsider.id] },
+  403,
+);
+const session = await request("workouts", host.token, invite);
+const workout = "workouts/" + session.id;
+const posts = workout + "/posts";
+await request(posts, guest.token, null, 403);
+await request(workout + "/answer", outsider.token, { join: true }, 403);
+for (const member of [guest, friend]) {
+  await request(workout + "/answer", member.token, { join: true });
+}
+await request(posts, guest.token, { text: "Vi ses!" });
+assert.equal((await request(posts, friend.token))[0].text, "Vi ses!");
+await request("community/action", friend.token, {
+  action: "report",
+  target: guest.id,
+  reason: "Test",
+});
+await request("community/action", friend.token, {
+  action: "block",
+  target: guest.id,
+});
+assert.deepEqual(await request(posts, friend.token), []);
+for (const [from, to] of [
+  [guest, friend],
+  [friend, guest],
+]) {
+  assert.ok(!(await inbox(from)).some((m) => m.id === to.id));
+  await request(send, from.token, { receiverId: to.id, content: "Hej" }, 403);
+  await request(
+    "message/GetConversation?otherUserId=" + to.id,
+    from.token,
+    null,
+    403,
+  );
+}
+await request("community/action", friend.token, {
+  action: "unblock",
+  target: guest.id,
+});
+assert.equal((await request(posts, friend.token)).length, 1);
+await request(workout + "/answer", guest.token, { join: false });
+await request(posts, guest.token, null, 403);
+await request(workout + "/answer", host.token, { join: false });
+assert.deepEqual(await request("workouts", friend.token), []);
+console.log(
+  "Profiles, invitations, group access, blocking and cancellation passed",
+);

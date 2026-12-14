@@ -20,6 +20,19 @@ namespace GymConnect.Api.Models
 
         public string LastName { get; set; } = string.Empty;
 
+        public Guid SessionId { get; set; }
+        public string? CodeHash { get; set; }
+        public DateTime? CodeExpires { get; set; }
+        public bool EmailVerified { get; set; }
+        public string Bio { get; set; } = "";
+        public string Photo { get; set; } = "";
+        public string Level { get; set; } = "";
+        public string Goal { get; set; } = "";
+        public string Schedule { get; set; } = "";
+        public bool Seeking { get; set; }
+        public bool ShowOnline { get; set; }
+        public DateTime? ActiveAt { get; set; }
+
         [NotMapped]
         public string FullName => FirstName + " " + LastName;
 
