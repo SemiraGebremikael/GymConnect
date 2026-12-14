@@ -327,6 +327,11 @@ export class App implements OnDestroy {
     }
   }
 
+  tone(m: Member) {
+    // Keep an avatar's colour when the inbox is sorted or filtered.
+    return m.id.charCodeAt(0) % 5;
+  }
+
   initials(m: Member) {
     return m.fullName
       .split(/\s+/)

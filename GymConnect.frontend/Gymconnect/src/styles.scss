@@ -313,32 +313,41 @@ aside {
   padding: 13px 15px 13px 44px;
   border-radius: 14px;
 }
+
 .tabs {
-  gap: 26px;
-  margin-top: 8px;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding: 4px;
+  background: #0b0d0d;
+  border: 1px solid #252828;
+  border-radius: 14px;
 }
 .tabs button {
-  height: 53px;
-  color: var(--muted);
+  height: 38px;
+  flex: 1;
+  justify-content: center;
   gap: 7px;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
   font-size: 14px;
+  color: #b8bfbd;
 }
 .tabs b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 21px;
+  background: #272b2a;
   border-radius: 20px;
-  background: #2c3030;
-  min-width: 22px;
+  margin: 0;
   padding: 2px 6px;
   font-size: 12px;
-  margin: 0;
 }
 .tabs button[aria-pressed='true'] {
-  border-color: var(--accent);
-  color: var(--accent);
+  background: #292d2c;
+  color: white;
+  box-shadow: 0 2px 5px #0003;
 }
 .tabs button[aria-pressed='true'] b {
-  background: #334125;
+  color: var(--accent);
+  background: #39432c;
 }
 .people,
 .thread {
@@ -346,37 +355,109 @@ aside {
   flex: 1;
 }
 .people {
-  min-height: 110px;
-  padding: 12px;
-  border-top: 1px solid var(--line);
+  min-height: 120px;
+  padding: 0 12px 20px;
+  scrollbar-width: thin;
+}
+.people h3 {
+  font-size: 12px;
+  color: #aab1af;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  margin: 26px 14px 8px;
 }
 .people > p {
-  margin: 12px;
+  margin: 20px 14px 6px;
+  font-size: 14px;
+}
+.reset {
+  margin-left: 9px;
   font-size: 14px;
 }
 .person {
   width: 100%;
-  padding: 16px 14px;
-  text-align: left;
-  border-radius: 15px;
+  position: relative;
+  padding: 15px 14px;
   font-weight: 400;
-  gap: 12px;
+  gap: 13px;
+  text-align: left;
+  border-radius: 14px;
+  margin: 2px 0;
+  transition: background 0.15s;
+}
+.person + .person:not(.active)::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 73px;
+  right: 14px;
+  height: 1px;
+  background: #ffffff0d;
+}
+.person.active + .person::before {
+  display: none;
 }
 .person:hover,
 .icon:hover {
-  background: #202323;
+  background: #1f2322;
 }
-.person:nth-child(3n + 2) i {
-  background: #2e3444;
-  color: #c5d6ff;
+i[data-tone='1'] {
+  background: #2b3549;
+  color: #b8d5ff;
 }
-.person:nth-child(3n) i {
-  background: #42342b;
-  color: #ffcca7;
+i[data-tone='2'] {
+  background: #443329;
+  color: #ffd2af;
+}
+i[data-tone='3'] {
+  background: #3e304e;
+  color: #dbbffe;
+}
+i[data-tone='4'] {
+  background: #213b3a;
+  color: #a6eee2;
 }
 .person.active {
-  background: #252c20;
-  box-shadow: inset 0 0 0 1px #465534;
+  background: #252b25;
+  box-shadow: inset 0 0 0 1px #46503e;
+}
+.person .row {
+  gap: 9px;
+}
+.person strong {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+  color: #e5e9e7;
+}
+.person.unseen strong {
+  font-weight: 700;
+  color: white;
+}
+.preview {
+  margin-top: 5px;
+  min-height: 22px;
+}
+.preview .clip {
+  margin: 0;
+  line-height: 20px;
+}
+.person time {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.chat-start {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #222625;
+  color: #bfc7c4;
+  flex: none;
+}
+.person:hover .chat-start {
+  color: var(--accent);
 }
 .summary {
   min-width: 0;
@@ -400,8 +481,7 @@ aside {
   font-weight: 400;
 }
 .unseen .clip {
-  font-weight: bold;
-  color: white;
+  color: #ebefec;
 }
 time {
   font-size: 12px;
@@ -670,35 +750,34 @@ article time {
   background: #28301d;
 }
 
-.person.unseen {
-  background: #222b19;
-  box-shadow: inset 3px 0 var(--accent);
+.member-status {
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 4px;
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
 }
-.person.unseen:hover {
-  background: #2b361f;
-}
-.member-status,
 .new-label {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-.member-status {
-  flex-wrap: wrap;
-  margin-top: 7px;
-  color: var(--muted);
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 20px;
   font-size: 12px;
-}
-.new-label {
   font-weight: 700;
+  background: #303e20;
+  color: var(--accent);
 }
 .new-label .dot {
-  margin: 0 1px;
-  width: 9px;
-  height: 9px;
+  width: 7px;
+  height: 7px;
+  margin: 0;
+  box-shadow: none;
 }
 .opened {
-  color: var(--muted);
+  color: #afb6b3;
 }
 .mine .seen,
 .member-status .seen {
@@ -707,4 +786,18 @@ article time {
 }
 .mine time {
   font-size: 12px;
+}
+@media (max-width: 760px) {
+  .people {
+    padding: 0 8px 16px;
+  }
+  .people h3 {
+    margin: 22px 12px 6px;
+  }
+  .person {
+    padding: 14px 12px;
+  }
+  .tabs button {
+    height: 40px;
+  }
 }

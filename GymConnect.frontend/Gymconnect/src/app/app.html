@@ -132,7 +132,7 @@
             [(ngModel)]="query"
           />
         </div>
-        <div class="tabs">
+        <div class="tabs" role="group" aria-label="Filtrera medlemmar">
           <button [attr.aria-pressed]="!onlyUnread" (click)="onlyUnread = false">
             Alla <b>{{ members.length }}</b>
           </button>
@@ -142,14 +142,19 @@
         </div>
       </div>
       <div class="people">
-        @for (m of filtered; track m.id) {
+        @let results = filtered;
+        @for (m of results; track m.id; let idx = $index) {
+          @if (!idx || (!m.lastMessage && results[idx - 1].lastMessage)) {
+            <h3>{{ m.lastMessage ? 'Chattar' : 'Starta en chatt' }}</h3>
+          }
           <button
             class="person"
             [class.active]="selected?.id === m.id"
+            [attr.aria-current]="selected?.id === m.id ? 'true' : null"
             [class.unseen]="m.unreadCount"
             (click)="select(m)"
           >
-            <i>{{ initials(m) }}</i>
+            <i [attr.data-tone]="tone(m)" aria-hidden="true">{{ initials(m) }}</i>
             <div class="summary">
               <div class="row">
                 <strong>{{ m.fullName }}</strong>
@@ -161,40 +166,44 @@
                   }}</time>
                 }
               </div>
-              <div class="row">
-                @if (m.lastMessage; as last) {
+              @if (m.lastMessage; as last) {
+                <div class="row preview">
                   <div class="clip">
                     {{ last.senderId === me.id ? 'Du: ' : '' }}{{ last.content }}
                   </div>
-                } @else {
-                  <div class="clip">Starta en chatt</div>
-                }
-              </div>
-              @if (m.lastMessage; as last) {
-                <div class="member-status">
-                  @if (m.unreadCount) {
-                    <span class="new-label"
-                      ><span class="dot" aria-hidden="true"></span> {{ m.unreadCount }}
-                      {{ m.unreadCount === 1 ? 'oläst' : 'olästa' }}
-                    </span>
-                  }
-                  @if (last.senderId === me.id) {
-                    @if (last.readAt) {
-                      <span class="seen" [title]="day(last.readAt)"
-                        >✓✓ Seen · {{ last.readAt | date: 'HH:mm' }}</span
+                  <div class="member-status">
+                    @if (m.unreadCount) {
+                      <span class="new-label"
+                        ><span class="dot" aria-hidden="true"></span>{{ m.unreadCount }}
+                        {{ m.unreadCount === 1 ? 'oläst' : 'olästa' }}</span
                       >
-                    } @else {
-                      <span class="sent">✓ Ej sett</span>
                     }
-                  } @else if (!m.unreadCount) {
-                    <span class="opened">✓ Läst</span>
-                  }
+                    @if (last.senderId === me.id) {
+                      @if (last.readAt) {
+                        <span
+                          class="seen"
+                          [title]="day(last.readAt) + ' kl. ' + (last.readAt | date: 'HH:mm')"
+                          >✓✓ Seen</span
+                        >
+                      } @else {
+                        <span class="sent">✓ Ej sett</span>
+                      }
+                    } @else if (!m.unreadCount) {
+                      <span class="opened">✓ Läst</span>
+                    }
+                  </div>
                 </div>
               }
             </div>
+            @if (!m.lastMessage) {
+              <span class="chat-start" aria-label="Starta chatt"
+                ><svg viewBox="0 0 24 24">
+                  <path d="M5 18a9 9 0 1 1 4 2.5L3 22zM8 12h8m-4-4v8" /></svg
+              ></span>
+            }
           </button>
         } @empty {
-          <p>
+          <p class="no-results">
             {{
               query
                 ? 'Ingen matchning.'
@@ -203,6 +212,11 @@
                   : 'Inga andra medlemmar ännu. Be en träningskompis ange samma anläggning, ort och land.'
             }}
           </p>
+          @if (query || onlyUnread) {
+            <button class="link reset" (click)="query = ''; onlyUnread = false">
+              Visa alla medlemmar
+            </button>
+          }
         }
         @if (error && !selected) {
           <p role="alert">{{ error }}</p>
@@ -218,7 +232,7 @@
               <span class="dot"></span>
             }
           </button>
-          <i>{{ initials(selected) }}</i>
+          <i [attr.data-tone]="tone(selected)">{{ initials(selected) }}</i>
           <div class="summary">
             <strong>{{ selected.fullName }}</strong>
             <div class="clip">{{ me.gym }} · {{ me.city }}</div>
@@ -271,7 +285,7 @@
               <p>Hämtar meddelanden…</p>
             } @else {
               <div class="intro">
-                <i>{{ initials(selected) }}</i>
+                <i [attr.data-tone]="tone(selected)">{{ initials(selected) }}</i>
                 <h2>Säg hej till {{ selected.fullName.split(' ')[0] }}!</h2>
                 <p>Ni tränar båda på {{ me.gym }}.</p>
                 <button
