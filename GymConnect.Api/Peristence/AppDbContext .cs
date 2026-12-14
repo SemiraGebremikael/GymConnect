@@ -14,6 +14,7 @@ public class AppDbContext :DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<Message>().HasIndex(m => new { m.ReceiverId, m.SenderId, m.CreatedAt });
 
 
         modelBuilder.Entity<User>()

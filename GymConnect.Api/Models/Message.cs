@@ -30,8 +30,8 @@ namespace GymConnect.Api.Models
         [Column("created_at")]
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-        //[Column("read_at")]
-        //public DateTime? ReadAt { get; set; }
+        [Column("read_at")]
+        public DateTime? ReadAt { get; set; }
 
         //[Column("expires_at")]
         //public DateTime? ExpiresAt { get; set; }

@@ -34,3 +34,11 @@ Kör `npm run build` och `npm test -- --watch=false --browsers=ChromeHeadless` i
 Använd HTTPS och vidarebefordra /api och /hubs till API:t på samma domän. Tillåt långa HTTP-anrop för SignalR. Skydda ASP.NET Core Data Protection-nycklarna och spara dem mellan omstarter. Inloggningen gäller i åtta timmar i den aktuella fliken. Tidigare klienter som skickade användar-ID utan inloggning behöver uppdateras samtidigt.
 
 Bakgrundsbild från [Unsplash](https://images.unsplash.com/photo-1534438327276-14e5300c3a48). Barlow Condensed distribueras med licensen i public/barlow-license.txt.
+
+## Läskvitton och inkorg
+
+Kör `dotnet ef database update` i GymConnect.Api före uppdateringen. Migreringen MessageReadReceipts lägger till read_at i PostgreSQL. Äldre meddelanden saknar tidigare visningstid och räknas därför som olästa tills mottagaren visar dem i den nya versionen.
+
+Den senaste konversationen visas först. Inuti en konversation visas nyaste meddelandet längst ned. Den gröna pricken betyder att det finns olästa meddelanden. Med filtret Olästa kan du visa bara de konversationerna. Tryck på antalet olästa i chatten för att hoppa till ett oläst meddelande. Om det finns äldre meddelanden kan du ladda dem med Visa äldre meddelanden.
+
+Visat anger den första gången meddelandet syntes i mottagarens aktiva chatt. Tiden lagras i UTC och visas i webbläsarens lokala tidszon. En visning bekräftar inte att personen läst texten. Utkast sparas i minnet när du byter chatt och rensas när du loggar ut eller laddar om sidan.

@@ -5,7 +5,12 @@
     >Gym<span>Connect</span></strong
   >
   @if (me) {
-    <button class="quiet" (click)="logout()">Logga ut ↗</button>
+    <div class="account">
+      <i>{{ initials(me) }}</i><strong>{{ me.fullName }}</strong
+      ><button class="quiet" (click)="logout()">
+        Logga ut <svg viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5" /></svg>
+      </button>
+    </div>
   }
 </header>
 @if (!me) {
@@ -96,58 +101,173 @@
 } @else {
   <main class="home" [class.chatting]="selected">
     <aside>
-      <small>MITT GYM</small>
-      <h2>{{ me.gym }}</h2>
-      <p>{{ me.city }} · {{ me.fullName }}</p>
-      <input type="search" placeholder="Sök på namn" aria-label="Sök på namn" [(ngModel)]="query" />
-      <div class="row">
-        <strong>Medlemmar ({{ members.length }})</strong
-        ><button class="link" (click)="error = ''; refresh()">Uppdatera</button>
-      </div>
-      @for (m of filtered; track m.id) {
-        <button class="person" [class.active]="selected?.id === m.id" (click)="select(m)">
-          <i>{{ initials(m) }}</i>{{ m.fullName }}
-          @if (unread.has(m.id)) {
-            <span>Nytt</span>
-          } @else {
-            <b>›</b>
-          }
-        </button>
-      } @empty {
+      <div class="gym">
+        <div class="row">
+          <small>MITT GYM</small>
+          <button
+            class="icon"
+            title="Uppdatera medlemmar"
+            aria-label="Uppdatera medlemmar"
+            (click)="error = ''; refresh()"
+          >
+            <svg viewBox="0 0 24 24"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 7" /></svg>
+          </button>
+        </div>
+        <h2>{{ me.gym }}</h2>
         <p>
-          {{
-            members.length
-              ? 'Ingen matchning.'
-              : 'Inga andra medlemmar ännu. Be en träningskompis ange samma anläggning, ort och land.'
-          }}
+          <svg viewBox="0 0 24 24">
+            <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+            <circle cx="12" cy="10" r="2.5" /></svg
+          >{{ me.city }}
         </p>
-      }
-      @if (error && !selected) {
-        <p role="alert">{{ error }}</p>
-      }
+        <div class="search">
+          <svg viewBox="0 0 24 24">
+            <circle cx="10" cy="10" r="7" />
+            <path d="m15 15 6 6" />
+          </svg>
+          <input
+            type="search"
+            placeholder="Sök medlemmar"
+            aria-label="Sök medlemmar"
+            [(ngModel)]="query"
+          />
+        </div>
+        <div class="tabs">
+          <button [attr.aria-pressed]="!onlyUnread" (click)="onlyUnread = false">
+            Alla <b>{{ members.length }}</b>
+          </button>
+          <button [attr.aria-pressed]="onlyUnread" (click)="onlyUnread = true">
+            Olästa <b>{{ unreadCount }}</b>
+          </button>
+        </div>
+      </div>
+      <div class="people">
+        @for (m of filtered; track m.id) {
+          <button
+            class="person"
+            [class.active]="selected?.id === m.id"
+            [class.unseen]="m.unreadCount"
+            (click)="select(m)"
+          >
+            <i>{{ initials(m) }}</i>
+            <div class="summary">
+              <div class="row">
+                <strong>{{ m.fullName }}</strong>
+                @if (m.lastMessage; as last) {
+                  <time>{{
+                    dayLabel(last.createdAt) === 'Idag'
+                      ? (last.createdAt | date: 'HH:mm')
+                      : dayLabel(last.createdAt)
+                  }}</time>
+                }
+              </div>
+              <div class="row">
+                @if (m.lastMessage; as last) {
+                  <div class="clip">
+                    {{ last.senderId === me.id ? 'Du: ' : '' }}{{ last.content }}
+                  </div>
+                } @else {
+                  <div class="clip">Starta en chatt</div>
+                }
+                @if (m.unreadCount) {
+                  <span
+                    class="dot"
+                    role="img"
+                    [attr.aria-label]="m.unreadCount + ' olästa meddelanden'"
+                  ></span>
+                }
+              </div>
+            </div>
+          </button>
+        } @empty {
+          <p>
+            {{
+              query
+                ? 'Ingen matchning.'
+                : onlyUnread
+                  ? 'Du har inga olästa meddelanden.'
+                  : 'Inga andra medlemmar ännu. Be en träningskompis ange samma anläggning, ort och land.'
+            }}
+          </p>
+        }
+        @if (error && !selected) {
+          <p role="alert">{{ error }}</p>
+        }
+      </div>
     </aside>
     <section class="room">
       @if (selected) {
-        <div class="person">
-          <button class="link" aria-label="Till medlemslistan" (click)="select()">←</button
-          ><i>{{ initials(selected) }}</i
-          >{{ selected.fullName }}
+        <div class="chatHead">
+          <button class="icon" aria-label="Till medlemslistan" (click)="select()">
+            <svg viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8" /></svg>
+            @if (otherUnread) {
+              <span class="dot"></span>
+            }
+          </button>
+          <i>{{ initials(selected) }}</i>
+          <div class="summary">
+            <strong>{{ selected.fullName }}</strong>
+            <div class="clip">{{ me.gym }} · {{ me.city }}</div>
+          </div>
+          @if (remaining) {
+            <button type="button" class="jump" (click)="showUnread()" [disabled]="loading">
+              <span class="dot"></span>{{ remaining }} {{ remaining === 1 ? 'oläst' : 'olästa' }}
+            </button>
+          }
+          <div class="privacy">
+            <svg viewBox="0 0 24 24">
+              <rect x="5" y="10" width="14" height="11" rx="2" />
+              <path d="M8 10V7a4 4 0 1 1 8 0v3" /></svg
+            >Privat chatt
+          </div>
         </div>
         @if (offline) {
           <p>Chatten uppdateras var 15:e sekund.</p>
         }
-        <div class="thread" aria-live="polite">
+        <div class="thread" aria-live="polite" (scroll)="scheduleRead()">
           @if (more) {
-            <button class="link" [disabled]="loading" (click)="history(page + 1)">
+            <button class="link older" [disabled]="loading" (click)="history(page + 1)">
               Visa äldre meddelanden
             </button>
           }
-          @for (m of messages; track m.id) {
-            <article [class.mine]="m.sender.id === me.id">
-              {{ m.content }}<time>{{ m.createdAt | date: 'dd/MM HH:mm' }}</time>
+          @for (m of messages; track m.id; let idx = $index) {
+            @if (!idx || day(m.createdAt) !== day(messages[idx - 1].createdAt)) {
+              <div class="date">{{ dayLabel(m.createdAt) }}</div>
+            }
+            <article
+              [class.mine]="m.sender.id === me.id"
+              [attr.data-unread]="m.receiver.id === me.id && !m.readAt ? m.id : null"
+            >
+              <div class="bubble">{{ m.content }}</div>
+              <time [attr.datetime]="m.createdAt" [title]="day(m.createdAt)"
+                >{{ m.createdAt | date: 'HH:mm' }}
+                @if (m.sender.id === me.id) {
+                  @if (m.readAt) {
+                    <span class="seen"
+                      >✓✓ Visat {{ day(m.readAt) }} kl. {{ m.readAt | date: 'HH:mm' }}</span
+                    >
+                  } @else {
+                    <span class="sent">✓ Skickat</span>
+                  }
+                }
+              </time>
             </article>
           } @empty {
-            <p>{{ loading ? 'Hämtar meddelanden…' : 'Säg hej till ' + selected.fullName + '!' }}</p>
+            @if (loading) {
+              <p>Hämtar meddelanden…</p>
+            } @else {
+              <div class="intro">
+                <i>{{ initials(selected) }}</i>
+                <h2>Säg hej till {{ selected.fullName.split(' ')[0] }}!</h2>
+                <p>Ni tränar båda på {{ me.gym }}.</p>
+                <button
+                  class="suggest"
+                  (click)="draft = 'Hej! Vill du träna tillsammans någon dag?'; message.focus()"
+                >
+                  Vill du träna tillsammans?
+                </button>
+              </div>
+            }
           }
           <div id="bottom"></div>
         </div>
@@ -156,21 +276,45 @@
         }
         <form class="compose" (ngSubmit)="send()">
           <input
+            #message
             placeholder="Skriv ett meddelande…"
             aria-label="Meddelande"
             [(ngModel)]="draft"
             maxlength="2000"
-            [disabled]="sending"
+            [readOnly]="sending"
             name="message"
             autocomplete="off"
           />
-          <button class="primary" [disabled]="!draft.trim() || sending">Skicka →</button>
+          <button class="primary" [disabled]="!draft.trim() || sending" aria-label="Skicka">
+            <span>Skicka</span
+            ><svg viewBox="0 0 24 24"><path d="M3 3l18 9-18 9 3-9-3-9Zm3 9h15" /></svg>
+          </button>
         </form>
       } @else {
         <div class="empty">
-          <small>PRIVAT CHATT</small>
-          <h2>Vem vill du träna med?</h2>
-          <p>Välj en medlem för att börja chatta.</p>
+          <small>{{ me.gym }} · {{ me.city }}</small>
+          <h2>TRÄNA BÄTTRE<br /><em>TILLSAMMANS.</em></h2>
+          @if (firstUnread; as next) {
+            <p>
+              Du har {{ unreadCount }}
+              {{ unreadCount === 1 ? 'oläst meddelande' : 'olästa meddelanden' }}.
+            </p>
+            <button class="primary" (click)="select(next)">
+              Läs från {{ next.fullName.split(' ')[0] }} <b>→</b>
+            </button>
+          } @else if (latest; as last) {
+            <p>Fortsätt där ni slutade eller välj en ny träningskompis.</p>
+            <button class="primary" (click)="select(last)">
+              Fortsätt med {{ last.fullName.split(' ')[0] }} <b>→</b>
+            </button>
+          } @else {
+            <p>Välj en medlem för att planera nästa pass.</p>
+            @if (members.length) {
+              <button class="primary" (click)="select(members[0])">
+                Säg hej till {{ members[0].fullName.split(' ')[0] }} <b>→</b>
+              </button>
+            }
+          }
         </div>
       }
     </section>

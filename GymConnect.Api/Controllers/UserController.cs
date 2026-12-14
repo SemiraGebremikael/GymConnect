@@ -21,10 +21,25 @@ public class UserController(AppDbContext db) : ControllerBase
     [HttpGet("GetAllUsers"), HttpGet("Search")]
     public async Task<IActionResult> Members(string query = "")
     {
-        var members = db.Peers(User.AccountId());
+        var id = User.AccountId();
+        var members = db.Peers(id);
         if (!string.IsNullOrWhiteSpace(query))
             members = members.Where(u => (u.FirstName + " " + u.LastName).ToLower().Contains(query.Trim().ToLower()));
-        return Ok(await members.OrderBy(u => u.FirstName).ThenBy(u => u.LastName)
-            .Select(u => new { u.Id, FullName = u.FirstName + " " + u.LastName }).ToListAsync());
+        var inbox = members.Select(u => new
+        {
+            u.Id,
+            FullName = u.FirstName + " " + u.LastName,
+            UnreadCount = db.messages.Count(m => m.ReceiverId == id && m.SenderId == u.Id && m.ReadAt == null),
+            LastMessage = db.messages.Where(m =>
+                    (m.ReceiverId == id && m.SenderId == u.Id) ||
+                    (m.SenderId == id && m.ReceiverId == u.Id))
+                .OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id)
+                .Select(m => new { m.Id, m.SenderId, m.CreatedAt, m.ReadAt,
+                    Content = m.Content.Substring(0, 100) })
+                .FirstOrDefault()
+        });
+        return Ok(await inbox.OrderByDescending(u => u.LastMessage != null)
+            .ThenByDescending(u => u.LastMessage!.CreatedAt)
+            .ThenBy(u => u.FullName).ThenBy(u => u.Id).ToListAsync());
     }
 }
