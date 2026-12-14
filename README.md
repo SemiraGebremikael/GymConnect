@@ -1,6 +1,6 @@
 # GymConnect
 
-Medlemmar registrerar sin anläggning, ort och sitt land. Alla tre uppgifterna ska stämma överens för att två personer ska se varandra och kunna chatta. Stora och små bokstäver spelar ingen roll. Ange anläggningens namn, exempelvis SATS Odenplan, för att skilja filialer i samma stad åt.
+Medlemmar anger gym eller kedja, anläggning, ort och land. Alla fyra uppgifter måste stämma överens för att se varandra och chatta. Stora och små bokstäver samt extra mellanslag saknar betydelse. I Upplands Väsby visas Sigma och Kyrkvägen som exempel. Det går också att ange ett annat område eller en gatuadress. Förslagen är inte ett verifierat register.
 
 Gymtillhörigheten är självrapporterad. Vem som helst som anger samma uppgifter kan se namnen på medlemmarna. Meddelanden sparas i PostgreSQL och är tillgängliga för de två deltagarna via API:t. Appen visar ingen platsdata eller närvaro på gymmet.
 
@@ -45,8 +45,8 @@ Seen anger den första gången meddelandet syntes i mottagarens aktiva chatt. Ti
 
 ## Min profil och gymbyte
 
-Klicka på ditt namn eller dina initialer i sidhuvudet för att öppna Min profil. Välj Byt gym, ange den nya anläggningens namn och granska uppgifterna. Först när du väljer Bekräfta byte ändras gymmet. Ort och land behålls.
+Klicka på ditt namn eller dina initialer i sidhuvudet för att öppna Min profil. Välj Byt gym eller ort. Ändra gymnamn, ort eller anläggning och granska alla uppgifter före bekräftelse. Landet behålls. Ändringar av ett eller flera fält vid samma tillfälle räknas som ett byte.
 
 Det första bytet kan göras direkt. Servern beräknar nästa tillåtna tidpunkt som tre kalendermånader efter bytet i UTC. Profilen visar den i lokal tid. Gamla meddelanden sparas men är bara tillgängliga mellan personer som tillhör samma gym.
 
-Kör `dotnet ef database update` i GymConnect.Api före start så att migreringen GymChangeCooldown installeras.
+Kör `dotnet ef database update` i GymConnect.Api före start så att även migreringen GymBranch installeras. Äldre konton behöver välja anläggning innan medlemslistan och chattarna blir tillgängliga. Att fylla i en saknad anläggning på samma gym och ort ändrar inte datumet för nästa möjliga byte.

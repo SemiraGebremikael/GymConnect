@@ -985,3 +985,64 @@ article time {
     font-size: 13px;
   }
 }
+.branch-field label {
+  margin-bottom: 8px;
+}
+.branch-field p,
+.gym-details .branch-field p {
+  font-size: 13px;
+  margin: 6px 0 18px;
+  line-height: 1.45;
+}
+.branch-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.branch-options button {
+  border-radius: 24px;
+  padding: 10px 16px;
+  font-size: 14px;
+  border: 1px solid #485045;
+  color: #dce1dc;
+}
+.branch-options button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: #819958;
+  background: #2c3720;
+}
+.gym-fields {
+  margin-bottom: 14px;
+}
+.gym-fields input:read-only {
+  color: #afb6b3;
+}
+.gym p,
+.branch-field,
+.destination {
+  overflow-wrap: anywhere;
+}
+.gym-details .missing {
+  font-size: 14px;
+  margin: 15px 0;
+  color: #dde3d8;
+}
+.destination {
+  padding: 14px;
+  background: #232923;
+  border-radius: 12px;
+}
+.destination strong {
+  color: var(--accent);
+}
+@media (max-width: 500px) {
+  .current-gym {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 15px;
+  }
+  .gym-fields {
+    grid-template-columns: 1fr;
+  }
+}

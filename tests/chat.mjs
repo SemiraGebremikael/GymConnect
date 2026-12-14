@@ -17,7 +17,7 @@ async function request(path, token, body, status = 200) {
   assert.equal(res.status, status, path);
   if (res.ok) return res.json();
 }
-async function account(firstName, city, name = gym) {
+async function account(firstName, city, name = gym, branch = "Centrum") {
   const credentials = {
     email: firstName + gym + "@example.com",
     password: randomUUID(),
@@ -26,7 +26,7 @@ async function account(firstName, city, name = gym) {
     firstName,
     lastName: "Test",
     ...credentials,
-    gym: { name, city, country: "Sverige" },
+    gym: { name, branch, city, country: "Sverige" },
   });
   const { accessToken: token } = await request("auth/login", null, credentials);
   return { token, ...(await request("user/me", token)) };
@@ -89,7 +89,12 @@ console.log("Read receipts, access controls and sorting passed");
 const change = "user/gym";
 const nextGym = randomUUID();
 const target = await account("Eva", "Umeå", nextGym);
-const confirmed = { name: nextGym, confirmed: true };
+const confirmed = {
+  name: nextGym,
+  city: "umeå",
+  branch: "Centrum",
+  confirmed: true,
+};
 await request(change, null, confirmed, 401);
 await request(change, b.token, { name: nextGym }, 400);
 await request(change, b.token, { ...confirmed, name: " " }, 400);
@@ -123,9 +128,57 @@ console.log("Gym changes, confirmation, isolation and concurrency passed");
 const newBranch = randomUUID();
 const created = await request(change, target.token, {
   name: newBranch,
+  city: "Umeå",
+  branch: "Centrum",
   confirmed: true,
 });
 assert.equal(created.gym, newBranch);
 assert.equal((await request("user/me", target.token)).gym, newBranch);
 assert.deepEqual(await inbox(target), []);
 console.log("New gym creation passed");
+const chain = randomUUID();
+const sigma = await account("Alex", "Upplands Väsby", chain, "Sigma");
+const neighbor = await account("Mia", "UPPLANDS   VÄSBY", chain, " sigma ");
+const street = await account("Eli", "Upplands Väsby", chain, "Kyrkvägen");
+const otherCity = await account("Theo", "Solna", chain, "Sigma");
+assert.deepEqual(
+  (await inbox(sigma)).map((u) => u.id),
+  [neighbor.id],
+);
+assert.deepEqual(await inbox(street), []);
+await request(
+  send,
+  sigma.token,
+  { receiverId: street.id, content: "test" },
+  403,
+);
+await request(
+  "message/GetConversation?otherUserId=" + street.id,
+  sigma.token,
+  null,
+  403,
+);
+const same = {
+  name: chain,
+  branch: "Sigma",
+  city: "Upplands Väsby",
+  confirmed: true,
+};
+await request(change, sigma.token, { ...same, city: " " }, 400);
+await request(change, sigma.token, { ...same, branch: " " }, 400);
+await request(change, sigma.token, { ...same, branch: " sigma " }, 400);
+const moved = await request(change, otherCity.token, same);
+assert.equal(moved.city, "Upplands Väsby");
+assert.equal((await inbox(otherCity)).length, 2);
+await request(change, otherCity.token, { ...same, branch: "Kyrkvägen" }, 409);
+const switched = await request(change, sigma.token, {
+  ...same,
+  branch: "Kyrkvägen",
+});
+assert.equal(switched.branch, "Kyrkvägen");
+assert.deepEqual(
+  (await inbox(sigma)).map((u) => u.id),
+  [street.id],
+);
+await request(change, sigma.token, { ...same, city: "Solna" }, 409);
+console.log("City, branch, isolation and shared cooldown passed");

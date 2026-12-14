@@ -29,6 +29,11 @@ namespace GymConnect.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Branch")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("branch");
+
                     b.Property<string>("City")
                         .IsRequired()
                         .HasColumnType("text")

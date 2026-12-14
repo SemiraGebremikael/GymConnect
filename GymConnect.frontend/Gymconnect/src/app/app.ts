@@ -24,6 +24,7 @@ interface Receipt {
 interface Profile extends Member {
   gym: string;
   city: string;
+  branch: string;
   country: string;
   nextGymChangeAt: string | null;
 }
@@ -50,7 +51,7 @@ export class App implements OnDestroy {
   password = '';
   firstName = '';
   lastName = '';
-  gym = { name: '', city: '', country: 'Sverige' };
+  gym = { name: '', city: '', branch: '', country: 'Sverige' };
   me?: Profile;
   members: Conversation[] = [];
   selected?: Member;
@@ -77,14 +78,52 @@ export class App implements OnDestroy {
   profileOpen = false;
   gymStep: 'view' | 'edit' | 'confirm' = 'view';
   newGym = '';
+  newCity = '';
+  newBranch = '';
+  private normalized(value: string) {
+    return value.trim().replace(/\s+/g, ' ').normalize().toLowerCase();
+  }
+  branchExamples(city: string, country: string) {
+    return this.normalized(city) === 'upplands väsby' && this.normalized(country) === 'sverige'
+      ? ['Sigma', 'Kyrkvägen']
+      : [];
+  }
+  editGym() {
+    if (!this.me) return;
+    this.newGym = this.me.gym;
+    this.newCity = this.me.city;
+    this.newBranch = this.me.branch;
+    this.gymStep = 'edit';
+    this.error = '';
+    this.gymSaved = false;
+  }
+  get sameLocation() {
+    return (
+      !!this.me &&
+      this.normalized(this.newGym) === this.normalized(this.me.gym) &&
+      this.normalized(this.newCity) === this.normalized(this.me.city)
+    );
+  }
+  get completingBranch() {
+    return !this.me?.branch && this.sameLocation;
+  }
+  get canEditGym() {
+    return !this.gymLocked || !this.me?.branch;
+  }
+
   gymSaved = false;
   savingGym = false;
   get gymLocked() {
     return !!this.me?.nextGymChangeAt && Date.parse(this.me.nextGymChangeAt) > Date.now();
   }
   get sameGym() {
-    const name = this.newGym.trim().toLowerCase();
-    return !name || name === this.me?.gym.trim().toLowerCase();
+    return (
+      !this.me ||
+      !this.newGym.trim() ||
+      !this.newCity.trim() ||
+      !this.newBranch.trim() ||
+      (this.sameLocation && this.normalized(this.newBranch) === this.normalized(this.me.branch))
+    );
   }
   @HostListener('window:hashchange')
   navigateProfile() {
@@ -100,7 +139,12 @@ export class App implements OnDestroy {
   }
 
   private applyProfile(profile: Profile) {
-    if (this.me?.gym !== profile.gym || this.me?.nextGymChangeAt !== profile.nextGymChangeAt) {
+    if (
+      this.me?.gym !== profile.gym ||
+      this.me?.branch !== profile.branch ||
+      this.me?.city !== profile.city ||
+      this.me?.nextGymChangeAt !== profile.nextGymChangeAt
+    ) {
       this.select();
       this.drafts.clear();
       this.members = [];
@@ -124,13 +168,15 @@ export class App implements OnDestroy {
   }
 
   async changeGym() {
-    if (this.savingGym || this.gymStep !== 'confirm' || this.sameGym || this.gymLocked) return;
+    if (this.savingGym || this.gymStep !== 'confirm' || this.sameGym || !this.canEditGym) return;
     const token = this.token;
     this.error = '';
     this.savingGym = true;
     try {
       const profile = await this.api<Profile>('user/gym', {
         name: this.newGym.trim(),
+        city: this.newCity.trim(),
+        branch: this.newBranch.trim(),
         confirmed: true,
       });
       if (token !== this.token) return;
@@ -234,9 +280,11 @@ export class App implements OnDestroy {
           this.lastName,
           this.gym.name,
           this.gym.city,
+          this.gym.branch,
           this.gym.country,
         ];
-        if (fields.some((value) => !value.trim())) throw Error('Fyll i namn, gym, ort och land.');
+        if (fields.some((value) => !value.trim()))
+          throw Error('Fyll i namn, gym, anläggning, ort och land.');
         if (this.password.length < 8 || new TextEncoder().encode(this.password).length > 72)
           throw Error('Välj ett lösenord på minst 8 tecken och högst 72 byte.');
       }
@@ -271,6 +319,7 @@ export class App implements OnDestroy {
       const profile = await this.api<Profile>('user/me');
       if (this.token !== token) return;
       this.me = profile;
+      if (!profile.branch && location.hash !== '#profil') location.hash = 'profil';
       if (location.hash === '#profil') this.navigateProfile();
       const hub = (this.hub = new HubConnectionBuilder()
         .withUrl('/hubs/chat', {
@@ -518,7 +567,7 @@ export class App implements OnDestroy {
     this.drafts.clear();
     this.onlyUnread = false;
     this.query = this.email = this.firstName = this.lastName = '';
-    this.gym = { name: '', city: '', country: 'Sverige' };
+    this.gym = { name: '', city: '', branch: '', country: 'Sverige' };
     this.register = this.offline = false;
   }
   ngOnDestroy() {

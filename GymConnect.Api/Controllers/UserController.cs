@@ -17,19 +17,20 @@ public class UserController(AppDbContext db) : ControllerBase
         var id = User.AccountId();
         var profile = await db.users.Where(u => u.Id == id)
             .Select(u => new { u.Id, FullName = u.FirstName + " " + u.LastName,
-                Gym = u.Gym!.Name, u.Gym.City, u.Gym.Country, u.NextGymChangeAt }).SingleOrDefaultAsync();
+                Gym = u.Gym!.Name, u.Gym.Branch, u.Gym.City, u.Gym.Country, u.NextGymChangeAt }).SingleOrDefaultAsync();
         return profile == null ? Unauthorized() : Ok(profile);
     }
 
-    public record GymChange(string Name, bool Confirmed);
+    public record GymChange(string Name, string City, string Branch, bool Confirmed);
 
     [HttpPost("gym")]
     public async Task<IActionResult> ChangeGym(GymChange request, [FromServices] IHubContext<ChatHub> hub)
     {
         if (!request.Confirmed)
             return BadRequest(new { message = "Bekräfta att du vill byta gym." });
-        if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 100)
-            return BadRequest(new { message = "Ange ett gymnamn med högst 100 tecken." });
+        if (new[] {request.Name, request.City, request.Branch}
+            .Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 100))
+            return BadRequest(new { message = "Ange gym, ort och anläggning med högst 100 tecken per fält." });
 
         var id = User.AccountId();
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -38,18 +39,25 @@ public class UserController(AppDbContext db) : ControllerBase
             .SingleOrDefaultAsync();
         if (user == null) return Unauthorized();
         var now = DateTime.UtcNow;
-        if (user.NextGymChangeAt > now)
-            return Conflict(new { message = "Du kan bara byta gym en gång var tredje månad.", user.NextGymChangeAt });
-
         await db.Entry(user).Reference(u => u.Gym).LoadAsync();
         var current = user.Gym!;
-        var name = request.Name.Trim();
-        if (string.Equals(name, current.Name.Trim(), StringComparison.OrdinalIgnoreCase))
-            return BadRequest(new { message = "Du har redan valt det här gymmet." });
+        var target = new Gym {
+            Name = MemberQueries.Clean(request.Name), City = MemberQueries.Clean(request.City),
+            Branch = MemberQueries.Clean(request.Branch), Country = current.Country
+        };
+        static bool Same(string a, string b) =>
+            string.Equals(MemberQueries.Clean(a), b, StringComparison.OrdinalIgnoreCase);
+        var sameLocation = Same(current.Name, target.Name) && Same(current.City, target.City);
+        // Older accounts may complete their missing branch without changing gym or city.
+        var completing = current.Branch.Length == 0 && sameLocation;
+        if (!completing && user.NextGymChangeAt > now)
+            return Conflict(new { message = "Du kan bara byta gym, ort eller anläggning en gång var tredje månad.", user.NextGymChangeAt });
 
-        // Change only this membership. Other members keep their existing gym.
-        user.Gym = await db.FindOrAddGymAsync(new Gym { Name = name, City = current.City, Country = current.Country });
-        user.NextGymChangeAt = now.AddMonths(3);
+        if (sameLocation && Same(current.Branch, target.Branch))
+            return BadRequest(new { message = "Du har redan valt den här anläggningen." });
+
+        user.Gym = await db.FindOrAddGymAsync(target);
+        if (!completing) user.NextGymChangeAt = now.AddMonths(3);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         await hub.Clients.User(id.ToString()).SendAsync("GymChanged");

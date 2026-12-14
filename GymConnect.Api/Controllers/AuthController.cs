@@ -25,6 +25,8 @@ public class AuthController(IAuthService auth) : ControllerBase
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterRequestDto request)
     {
+        if (string.IsNullOrWhiteSpace(request.Gym?.Branch) || request.Gym.Branch.Length > 100)
+            return BadRequest(new { message = "Ange anläggningens namn, område eller gata." });
         if (request.Gym is not { } gym ||
             new[] { request.FirstName, request.LastName, gym.Name, gym.City, gym.Country }
                 .Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 100) ||
@@ -36,7 +38,11 @@ public class AuthController(IAuthService auth) : ControllerBase
         {
             FirstName = request.FirstName.Trim(), LastName = request.LastName.Trim(),
             Email = request.Email.Trim().ToLowerInvariant(), PasswordHash = request.Password,
-            Gym = new Gym { Name = gym.Name.Trim(), City = gym.City.Trim(), Country = gym.Country.Trim() }
+            Gym = new Gym
+            {
+                Name = MemberQueries.Clean(gym.Name), Branch = MemberQueries.Clean(gym.Branch),
+                City = MemberQueries.Clean(gym.City), Country = MemberQueries.Clean(gym.Country)
+            }
         };
         try { await auth.RegisterAsync(user); }
         catch (ArgumentException ex) { return Conflict(new { message = ex.Message }); }

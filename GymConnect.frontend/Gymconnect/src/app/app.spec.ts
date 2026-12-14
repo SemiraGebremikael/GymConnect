@@ -35,7 +35,7 @@ describe('Registration errors', () => {
       app.register = true;
       app.firstName = 'Test';
       app.lastName = 'Test';
-      app.gym = { name: 'sats', city: 'Upplands Väsby', country: 'Sverige' };
+      app.gym = { name: 'sats', city: 'Upplands Väsby', branch: 'Sigma', country: 'Sverige' };
       app.email = 'test@example.test';
       app.password = 'test1234';
       spyOn(window, 'fetch').and.resolveTo(new Response('', { status }));
@@ -56,6 +56,7 @@ describe('Conversation status', () => {
       fullName: 'Test',
       gym: 'SATS',
       city: 'Uppsala',
+      branch: 'Centrum',
       country: 'Sverige',
       nextGymChangeAt: null,
     };
