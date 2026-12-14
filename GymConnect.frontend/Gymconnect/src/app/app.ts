@@ -83,11 +83,6 @@ export class App implements OnDestroy {
   private normalized(value: string) {
     return value.trim().replace(/\s+/g, ' ').normalize().toLowerCase();
   }
-  branchExamples(city: string, country: string) {
-    return this.normalized(city) === 'upplands väsby' && this.normalized(country) === 'sverige'
-      ? ['Sigma', 'Kyrkvägen']
-      : [];
-  }
   editGym() {
     if (!this.me) return;
     this.newGym = this.me.gym;
@@ -97,18 +92,8 @@ export class App implements OnDestroy {
     this.error = '';
     this.gymSaved = false;
   }
-  get sameLocation() {
-    return (
-      !!this.me &&
-      this.normalized(this.newGym) === this.normalized(this.me.gym) &&
-      this.normalized(this.newCity) === this.normalized(this.me.city)
-    );
-  }
-  get completingBranch() {
-    return !this.me?.branch && this.sameLocation;
-  }
-  get canEditGym() {
-    return !this.gymLocked || !this.me?.branch;
+  get nameChanged() {
+    return !!this.me && this.normalized(this.newGym) !== this.normalized(this.me.gym);
   }
 
   gymSaved = false;
@@ -122,7 +107,9 @@ export class App implements OnDestroy {
       !this.newGym.trim() ||
       !this.newCity.trim() ||
       !this.newBranch.trim() ||
-      (this.sameLocation && this.normalized(this.newBranch) === this.normalized(this.me.branch))
+      (!this.nameChanged &&
+        this.normalized(this.newCity) === this.normalized(this.me.city) &&
+        this.normalized(this.newBranch) === this.normalized(this.me.branch))
     );
   }
   @HostListener('window:hashchange')
@@ -168,7 +155,13 @@ export class App implements OnDestroy {
   }
 
   async changeGym() {
-    if (this.savingGym || this.gymStep !== 'confirm' || this.sameGym || !this.canEditGym) return;
+    if (
+      this.savingGym ||
+      this.gymStep !== 'confirm' ||
+      this.sameGym ||
+      (this.gymLocked && this.nameChanged)
+    )
+      return;
     const token = this.token;
     this.error = '';
     this.savingGym = true;

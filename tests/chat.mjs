@@ -88,7 +88,11 @@ console.log("Read receipts, access controls and sorting passed");
 
 const change = "user/gym";
 const nextGym = randomUUID();
-const target = await account("Eva", "Umeå", nextGym);
+const alternative = randomUUID();
+const targets = [
+  await account("Eva", "Umeå", nextGym),
+  await account("Liv", "Umeå", alternative),
+];
 const confirmed = {
   name: nextGym,
   city: "umeå",
@@ -100,20 +104,21 @@ await request(change, b.token, { name: nextGym }, 400);
 await request(change, b.token, { ...confirmed, name: " " }, 400);
 await request(change, b.token, { ...confirmed, name: gym.toUpperCase() }, 400);
 const race = await Promise.all(
-  [0, 1].map(() =>
+  [nextGym, alternative].map((name) =>
     fetch((process.env.API_URL ?? "http://127.0.0.1:5218") + "/api/user/gym", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + b.token,
       },
-      body: JSON.stringify(confirmed),
+      body: JSON.stringify({ ...confirmed, name }),
     }),
   ),
 );
 assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
 const changed = await request("user/me", b.token);
-assert.equal(changed.gym, nextGym);
+const target = targets[race.findIndex((r) => r.ok)];
+assert.equal(changed.gym, target.gym);
 assert.equal(changed.city, b.city);
 assert.equal((await request("user/me", a.token)).gym, gym);
 const days = (Date.parse(changed.nextGymChangeAt) - Date.now()) / 86400000;
@@ -170,7 +175,7 @@ await request(change, sigma.token, { ...same, branch: " sigma " }, 400);
 const moved = await request(change, otherCity.token, same);
 assert.equal(moved.city, "Upplands Väsby");
 assert.equal((await inbox(otherCity)).length, 2);
-await request(change, otherCity.token, { ...same, branch: "Kyrkvägen" }, 409);
+assert.equal(moved.nextGymChangeAt, null);
 const switched = await request(change, sigma.token, {
   ...same,
   branch: "Kyrkvägen",
@@ -180,5 +185,24 @@ assert.deepEqual(
   (await inbox(sigma)).map((u) => u.id),
   [street.id],
 );
-await request(change, sigma.token, { ...same, city: "Solna" }, 409);
-console.log("City, branch, isolation and shared cooldown passed");
+assert.equal(switched.nextGymChangeAt, null);
+const relocated = await request(change, sigma.token, {
+  ...same,
+  city: "Solna",
+});
+assert.equal(relocated.nextGymChangeAt, null);
+const renamed = await request(change, sigma.token, { ...same, name: nextGym });
+assert.ok(renamed.nextGymChangeAt);
+const locationOnly = { ...same, name: nextGym.toUpperCase(), city: "Solna" };
+const duringLock = await request(change, sigma.token, locationOnly);
+assert.equal(duringLock.city, "Solna");
+assert.equal(duringLock.nextGymChangeAt, renamed.nextGymChangeAt);
+const another = await request(change, sigma.token, {
+  ...locationOnly,
+  branch: "Parken",
+});
+assert.equal(another.branch, "Parken");
+assert.equal(another.nextGymChangeAt, renamed.nextGymChangeAt);
+await request(change, sigma.token, same, 409);
+assert.equal((await request("user/me", sigma.token)).branch, "Parken");
+console.log("Only gym name changes start the three-month cooldown");

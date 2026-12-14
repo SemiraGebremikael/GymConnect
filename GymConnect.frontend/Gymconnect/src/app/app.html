@@ -58,15 +58,22 @@
             /></label>
           </div>
           <label
-            >Gym eller kedja<input
+            >Gymnamn<input
               required
               maxlength="100"
               name="gym"
-              placeholder="T.ex. SATS"
+              autocomplete="off"
               [(ngModel)]="gym.name"
           /></label>
           <div class="pair">
-            <label>Ort<input name="city" required maxlength="100" [(ngModel)]="gym.city" /></label>
+            <label
+              >Ort<input
+                name="city"
+                autocomplete="off"
+                required
+                maxlength="100"
+                [(ngModel)]="gym.city"
+            /></label>
             <label
               >Land<input name="country" required maxlength="100" [(ngModel)]="gym.country"
             /></label>
@@ -77,22 +84,10 @@
                 required
                 maxlength="100"
                 name="branch"
+                autocomplete="off"
                 placeholder="Område eller gatuadress"
                 [(ngModel)]="gym.branch"
             /></label>
-            @if (branchExamples(gym.city, gym.country).length) {
-              <div class="branch-options">
-                @for (example of branchExamples(gym.city, gym.country); track example) {
-                  <button
-                    type="button"
-                    [attr.aria-pressed]="gym.branch === example"
-                    (click)="gym.branch = example"
-                  >
-                    {{ example }}
-                  </button>
-                }
-              </div>
-            }
             <p>Ange området eller gatan där du tränar, så att du hittar rätt medlemmar.</p>
           </div>
         }
@@ -147,7 +142,7 @@
       </div>
       <div class="gym-details">
         @if (gymSaved) {
-          <p class="success" role="status">✓ Ditt gym har uppdaterats.</p>
+          <p class="success" role="status">✓ Dina uppgifter har sparats.</p>
         }
         <div class="current-gym">
           <div>
@@ -160,17 +155,14 @@
               {{ me.city }}, {{ me.country }}
             </p>
           </div>
-          @if (gymStep === 'view' && canEditGym) {
+          @if (gymStep === 'view') {
             <button class="edit-gym" (click)="editGym()">
-              {{ me.branch ? 'Byt gym eller ort' : 'Välj anläggning' }}
+              {{ me.branch ? 'Ändra uppgifter' : 'Ange anläggning' }}
             </button>
           }
         </div>
         @if (!me.branch) {
-          <p class="missing">
-            Välj din anläggning för att se medlemmar och chattar. Om du behåller gym och ort räknas
-            det inte som ett byte.
-          </p>
+          <p class="missing">Ange din anläggning för att se medlemmar och chattar.</p>
         }
         <div class="rule">
           <svg viewBox="0 0 24 24">
@@ -178,31 +170,28 @@
             <path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5" />
           </svg>
           <div>
-            <strong>Du kan byta gym, ort eller anläggning en gång var tredje månad.</strong>
+            <strong>Du kan ändra gymnamnet en gång var tredje månad.</strong>
             @if (gymLocked && me.nextGymChangeAt) {
               <p>
-                Nästa byte är möjligt
+                Du kan ändra gymnamnet igen
                 <time [attr.datetime]="me.nextGymChangeAt"
                   >{{ day(me.nextGymChangeAt) }} kl.
                   {{ me.nextGymChangeAt | date: 'HH:mm:ss' }}</time
                 >.
               </p>
-            } @else {
-              <p>
-                Ändra alla uppgifter som behövs vid samma tillfälle. Du får granska ditt val innan
-                du sparar.
-              </p>
             }
+            <p>Ort och anläggning kan du ändra när som helst.</p>
           </div>
         </div>
-        @if (canEditGym && gymStep === 'edit') {
+        @if (gymStep === 'edit') {
           <form ngNativeValidate (ngSubmit)="gymStep = 'confirm'; error = ''">
             <div class="pair gym-fields">
               <label
-                >Gym eller kedja<input
+                >Gymnamn<input
                   required
                   maxlength="100"
                   name="newGym"
+                  autocomplete="off"
                   [(ngModel)]="newGym"
                   [readOnly]="gymLocked"
               /></label>
@@ -211,8 +200,8 @@
                   required
                   maxlength="100"
                   name="newCity"
+                  autocomplete="off"
                   [(ngModel)]="newCity"
-                  [readOnly]="gymLocked"
               /></label>
             </div>
             <div class="branch-field">
@@ -221,37 +210,26 @@
                   required
                   maxlength="100"
                   name="newBranch"
+                  autocomplete="off"
                   placeholder="Område eller gatuadress"
                   [(ngModel)]="newBranch"
               /></label>
-              @if (branchExamples(newCity, me.country).length) {
-                <div class="branch-options">
-                  @for (example of branchExamples(newCity, me.country); track example) {
-                    <button
-                      type="button"
-                      [attr.aria-pressed]="newBranch === example"
-                      (click)="newBranch = example"
-                    >
-                      {{ example }}
-                    </button>
-                  }
-                </div>
-              }
               <p>Ange området eller gatan där du tränar, så att du hittar rätt medlemmar.</p>
             </div>
             <div class="actions">
               <button type="button" class="cancel" (click)="gymStep = 'view'; error = ''">
                 Avbryt
               </button>
-              <button class="primary" [disabled]="sameGym">
-                {{ completingBranch ? 'Granska val' : 'Granska byte' }}
-              </button>
+              <button class="primary" [disabled]="sameGym">Granska ändringar</button>
             </div>
           </form>
         }
-        @if (canEditGym && gymStep === 'confirm') {
+        @if (gymStep === 'confirm') {
           <section class="confirm" aria-live="polite">
-            <h3>{{ completingBranch ? 'Bekräfta anläggning' : 'Bekräfta gymbyte' }}</h3>
+            <h3>Bekräfta ändringar</h3>
+            @if (nameChanged) {
+              <p>Om du sparar nu låses gymnamnet i tre månader.</p>
+            }
             <p class="destination">
               <strong>{{ newGym.trim() }} · {{ newBranch.trim() }}</strong
               ><br />{{ newCity.trim() }}, {{ me.country }}
@@ -265,9 +243,7 @@
                 Tillbaka
               </button>
               <button class="primary" [disabled]="savingGym" (click)="changeGym()">
-                {{
-                  savingGym ? 'Sparar…' : completingBranch ? 'Spara anläggning' : 'Bekräfta byte'
-                }}
+                {{ savingGym ? 'Sparar…' : 'Spara ändringar' }}
               </button>
             </div>
           </section>

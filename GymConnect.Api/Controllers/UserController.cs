@@ -47,17 +47,16 @@ public class UserController(AppDbContext db) : ControllerBase
         };
         static bool Same(string a, string b) =>
             string.Equals(MemberQueries.Clean(a), b, StringComparison.OrdinalIgnoreCase);
-        var sameLocation = Same(current.Name, target.Name) && Same(current.City, target.City);
-        // Older accounts may complete their missing branch without changing gym or city.
-        var completing = current.Branch.Length == 0 && sameLocation;
-        if (!completing && user.NextGymChangeAt > now)
-            return Conflict(new { message = "Du kan bara byta gym, ort eller anläggning en gång var tredje månad.", user.NextGymChangeAt });
+        var nameChanged = !Same(current.Name, target.Name);
+        if (nameChanged && user.NextGymChangeAt > now)
+            return Conflict(new { message = "Du kan bara ändra gymnamnet en gång var tredje månad.", user.NextGymChangeAt });
 
-        if (sameLocation && Same(current.Branch, target.Branch))
+        if (!nameChanged && Same(current.City, target.City) && Same(current.Branch, target.Branch))
             return BadRequest(new { message = "Du har redan valt den här anläggningen." });
 
+        if (!nameChanged) target.Name = current.Name;
         user.Gym = await db.FindOrAddGymAsync(target);
-        if (!completing) user.NextGymChangeAt = now.AddMonths(3);
+        if (nameChanged) user.NextGymChangeAt = now.AddMonths(3);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         await hub.Clients.User(id.ToString()).SendAsync("GymChanged");
