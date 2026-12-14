@@ -670,7 +670,6 @@ article time {
     padding: 0 18px;
   }
   .account strong,
-  .account i,
   .privacy,
   .compose span {
     display: none;
@@ -799,5 +798,190 @@ article time {
   }
   .tabs button {
     height: 40px;
+  }
+}
+.profile-link,
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  border-radius: 12px;
+  padding: 5px 8px;
+}
+.profile-link:hover,
+.profile-link[aria-current] {
+  background: #222823;
+  color: var(--accent);
+}
+.profile-link svg {
+  width: 15px;
+  color: var(--muted);
+}
+.back {
+  color: #c3c9c6;
+  margin: 0 0 20px -8px;
+}
+.back:hover {
+  color: var(--accent);
+}
+.profile {
+  max-width: 660px;
+  margin: 0 auto;
+  padding: clamp(22px, 6vh, 60px) 20px 60px;
+}
+.profile-card {
+  border: 1px solid #343935;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #181b1a;
+  box-shadow: 0 16px 70px #0003;
+  overflow-wrap: anywhere;
+}
+.identity,
+.current-gym,
+.rule,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.identity {
+  padding: 42px 32px;
+  background:
+    linear-gradient(90deg, #0d100efa, #101510aa),
+    url('/gym.jpg') center 43% / cover;
+}
+.identity i {
+  height: 74px;
+  width: 74px;
+  font-size: 24px;
+  color: #192108;
+  background: var(--accent);
+  border: 4px solid #2c331e;
+}
+.identity h2,
+.current-gym h2 {
+  margin-top: 10px;
+}
+.gym-details {
+  padding: 32px;
+}
+.current-gym {
+  justify-content: space-between;
+}
+.current-gym p,
+.rule p {
+  margin: 5px 0 0;
+}
+.current-gym h2 {
+  font-size: 26px;
+}
+.edit-gym {
+  flex: none;
+  padding: 12px 18px;
+  font-size: 14px;
+  color: var(--accent);
+  background: #28311f;
+  border: 1px solid #465630;
+}
+.rule {
+  align-items: flex-start;
+  gap: 13px;
+  font-size: 14px;
+  margin-top: 24px;
+  padding: 18px;
+  background: #222624;
+  border-radius: 14px;
+  line-height: 1.45;
+}
+.rule svg,
+.rule time,
+.success {
+  color: var(--accent);
+}
+.rule time {
+  font: inherit;
+  white-space: normal;
+}
+.gym-details form,
+.confirm {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid #343935;
+}
+.gym-details form p,
+.confirm p {
+  font-size: 14px;
+}
+.gym-details label {
+  margin-bottom: 6px;
+}
+.confirm h3 {
+  margin: 0;
+}
+.actions {
+  justify-content: flex-end;
+  gap: 12px;
+  font-size: 14px;
+}
+.cancel {
+  color: #c9cecb;
+  padding: 14px;
+}
+@media (max-width: 600px) {
+  .profile-link {
+    padding: 4px;
+  }
+  .profile-link svg {
+    display: none;
+  }
+  .account {
+    gap: 4px;
+  }
+  .quiet {
+    padding-left: 6px;
+  }
+  .profile {
+    padding: 16px 14px 40px;
+  }
+  .gym-details,
+  .identity {
+    padding: 22px 18px;
+  }
+  .identity i {
+    height: 56px;
+    width: 56px;
+    font-size: 18px;
+  }
+  .identity {
+    gap: 12px;
+  }
+  .current-gym {
+    gap: 9px;
+  }
+  .current-gym h2 {
+    font-size: 22px;
+  }
+  .edit-gym {
+    padding: 12px;
+  }
+  .rule {
+    padding: 14px;
+    gap: 9px;
+  }
+  .actions .primary {
+    padding: 14px;
+  }
+}
+@media (max-width: 360px) {
+  .quiet svg {
+    display: none;
+  }
+  .account .quiet {
+    font-size: 13px;
   }
 }

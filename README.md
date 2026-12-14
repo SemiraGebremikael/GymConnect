@@ -42,3 +42,11 @@ Kör `dotnet ef database update` i GymConnect.Api före uppdateringen. Migrering
 Den senaste konversationen visas först. Inuti en konversation visas nyaste meddelandet längst ned. Den gröna pricken och antalet visar hur många meddelanden du har kvar att läsa. Läst gäller inkommande meddelanden. Ej sett och Seen visar om mottagaren har öppnat ditt senaste meddelande. Med filtret Olästa kan du visa bara de konversationerna. Tryck på antalet olästa i chatten för att hoppa till ett oläst meddelande. Om det finns äldre meddelanden kan du ladda dem med Visa äldre meddelanden.
 
 Seen anger den första gången meddelandet syntes i mottagarens aktiva chatt. Tiden lagras i UTC och visas i webbläsarens lokala tidszon. En visning bekräftar inte att personen läst texten. Utkast sparas i minnet när du byter chatt och rensas när du loggar ut eller laddar om sidan.
+
+## Min profil och gymbyte
+
+Klicka på ditt namn eller dina initialer i sidhuvudet för att öppna Min profil. Välj Byt gym, ange den nya anläggningens namn och granska uppgifterna. Först när du väljer Bekräfta byte ändras gymmet. Ort och land behålls.
+
+Det första bytet kan göras direkt. Servern beräknar nästa tillåtna tidpunkt som tre kalendermånader efter bytet i UTC. Profilen visar den i lokal tid. Gamla meddelanden sparas men är bara tillgängliga mellan personer som tillhör samma gym.
+
+Kör `dotnet ef database update` i GymConnect.Api före start så att migreringen GymChangeCooldown installeras.

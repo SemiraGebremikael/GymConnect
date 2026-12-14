@@ -16,11 +16,7 @@ public class AuthService(AppDbContext db) : IAuthService
         if (await db.users.AnyAsync(u => u.Email.Trim().ToLower() == user.Email))
             throw new ArgumentException("E-postadressen används redan.");
 
-        user.Gym = await db.gyms.Where(g =>
-            g.Name.Trim().ToLower() == gym.Name.ToLower() &&
-            g.City.Trim().ToLower() == gym.City.ToLower() &&
-            g.Country.Trim().ToLower() == gym.Country.ToLower())
-            .OrderBy(g => g.Id).FirstOrDefaultAsync() ?? gym;
+        user.Gym = await db.FindOrAddGymAsync(gym);
         db.users.Add(user);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();

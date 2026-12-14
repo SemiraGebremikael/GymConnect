@@ -24,6 +24,8 @@ interface Receipt {
 interface Profile extends Member {
   gym: string;
   city: string;
+  country: string;
+  nextGymChangeAt: string | null;
 }
 interface Message {
   id: string;
@@ -72,6 +74,79 @@ export class App implements OnDestroy {
     today.setDate(today.getDate() - 1);
     return day === this.dateFormat.format(today) ? 'Igår' : day;
   }
+  profileOpen = false;
+  gymStep: 'view' | 'edit' | 'confirm' = 'view';
+  newGym = '';
+  gymSaved = false;
+  savingGym = false;
+  get gymLocked() {
+    return !!this.me?.nextGymChangeAt && Date.parse(this.me.nextGymChangeAt) > Date.now();
+  }
+  get sameGym() {
+    const name = this.newGym.trim().toLowerCase();
+    return !name || name === this.me?.gym.trim().toLowerCase();
+  }
+  @HostListener('window:hashchange')
+  navigateProfile() {
+    this.profileOpen = location.hash === '#profil';
+    this.gymStep = 'view';
+    this.gymSaved = false;
+    this.newGym = '';
+    this.error = '';
+    if (this.profileOpen) {
+      this.select();
+      if (this.me) void this.syncProfile();
+    }
+  }
+
+  private applyProfile(profile: Profile) {
+    if (this.me?.gym !== profile.gym || this.me?.nextGymChangeAt !== profile.nextGymChangeAt) {
+      this.select();
+      this.drafts.clear();
+      this.members = [];
+      this.onlyUnread = false;
+      this.query = '';
+      this.gymStep = 'view';
+      this.newGym = '';
+      this.me = profile;
+      void this.refresh();
+    } else this.me = profile;
+  }
+
+  private async syncProfile() {
+    const token = this.token;
+    try {
+      const profile = await this.api<Profile>('user/me');
+      if (this.token === token) this.applyProfile(profile);
+    } catch (e) {
+      if (token === this.token) this.fail(e);
+    }
+  }
+
+  async changeGym() {
+    if (this.savingGym || this.gymStep !== 'confirm' || this.sameGym || this.gymLocked) return;
+    const token = this.token;
+    this.error = '';
+    this.savingGym = true;
+    try {
+      const profile = await this.api<Profile>('user/gym', {
+        name: this.newGym.trim(),
+        confirmed: true,
+      });
+      if (token !== this.token) return;
+      this.applyProfile(profile);
+      this.gymSaved = true;
+    } catch (e) {
+      if (this.token === token) {
+        this.fail(e);
+        this.gymStep = 'edit';
+        await this.syncProfile();
+      }
+    } finally {
+      this.savingGym = false;
+    }
+  }
+
   get unreadCount() {
     return this.members.reduce((n, m) => n + m.unreadCount, 0);
   }
@@ -196,6 +271,7 @@ export class App implements OnDestroy {
       const profile = await this.api<Profile>('user/me');
       if (this.token !== token) return;
       this.me = profile;
+      if (location.hash === '#profil') this.navigateProfile();
       const hub = (this.hub = new HubConnectionBuilder()
         .withUrl('/hubs/chat', {
           accessTokenFactory: () => token,
@@ -203,6 +279,9 @@ export class App implements OnDestroy {
         })
         .withAutomaticReconnect()
         .build());
+      hub.on('GymChanged', () => {
+        if (this.token === token && !this.savingGym) void this.syncProfile();
+      });
       hub.on('ReceiveMessage', (m: Message) => {
         if (this.token !== token) return;
         if (this.selected && [m.sender.id, m.receiver.id].includes(this.selected.id))
@@ -215,6 +294,7 @@ export class App implements OnDestroy {
       hub.onreconnecting(() => (this.offline = true));
       hub.onreconnected(() => {
         this.offline = false;
+        void this.syncProfile();
         void this.refresh();
         void this.history();
       });
@@ -251,6 +331,7 @@ export class App implements OnDestroy {
       const list = await this.api<Conversation[]>('user/GetAllUsers');
       if (this.token === token && version === this.refreshId) {
         this.members = list;
+        if (this.selected && !list.some((m) => m.id === this.selected?.id)) this.select();
         const latest = list.find((m) => m.id === this.selected?.id)?.lastMessage;
         if (latest) {
           const message = this.messages.find((m) => m.id === latest.id);
@@ -429,6 +510,9 @@ export class App implements OnDestroy {
     sessionStorage.removeItem('gymconnect');
     this.ngOnDestroy();
     this.me = undefined;
+    if (location.hash === '#profil')
+      history.replaceState(null, '', location.pathname + location.search);
+    this.navigateProfile();
     this.select();
     this.members = [];
     this.drafts.clear();

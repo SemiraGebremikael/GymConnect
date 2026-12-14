@@ -85,3 +85,47 @@ assert.equal(list[0].id, d.id);
 assert.equal(list[0].lastMessage.content, "Senast");
 assert.equal(list[1].lastMessage.readAt, receipt.readAt);
 console.log("Read receipts, access controls and sorting passed");
+
+const change = "user/gym";
+const nextGym = randomUUID();
+const target = await account("Eva", "Umeå", nextGym);
+const confirmed = { name: nextGym, confirmed: true };
+await request(change, null, confirmed, 401);
+await request(change, b.token, { name: nextGym }, 400);
+await request(change, b.token, { ...confirmed, name: " " }, 400);
+await request(change, b.token, { ...confirmed, name: gym.toUpperCase() }, 400);
+const race = await Promise.all(
+  [0, 1].map(() =>
+    fetch((process.env.API_URL ?? "http://127.0.0.1:5218") + "/api/user/gym", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + b.token,
+      },
+      body: JSON.stringify(confirmed),
+    }),
+  ),
+);
+assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+const changed = await request("user/me", b.token);
+assert.equal(changed.gym, nextGym);
+assert.equal(changed.city, b.city);
+assert.equal((await request("user/me", a.token)).gym, gym);
+const days = (Date.parse(changed.nextGymChangeAt) - Date.now()) / 86400000;
+assert.ok(days > 88 && days <= 92);
+await request(change, b.token, { ...confirmed, name: gym }, 409);
+await request(read, a.token, null, 403);
+assert.deepEqual(
+  (await inbox(b)).map((u) => u.id),
+  [target.id],
+);
+console.log("Gym changes, confirmation, isolation and concurrency passed");
+const newBranch = randomUUID();
+const created = await request(change, target.token, {
+  name: newBranch,
+  confirmed: true,
+});
+assert.equal(created.gym, newBranch);
+assert.equal((await request("user/me", target.token)).gym, newBranch);
+assert.deepEqual(await inbox(target), []);
+console.log("New gym creation passed");

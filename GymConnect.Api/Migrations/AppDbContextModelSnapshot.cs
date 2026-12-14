@@ -112,6 +112,10 @@ namespace GymConnect.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("last_name");
 
+                    b.Property<DateTime?>("NextGymChangeAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_gym_change_at");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("text")
