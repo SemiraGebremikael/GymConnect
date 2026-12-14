@@ -57,6 +57,8 @@ export class App implements OnDestroy {
   selected?: Member;
   onlyUnread = false;
   private refreshId = 0;
+  private refreshTimer?: number;
+  refreshState: 'idle' | 'loading' | 'done' | 'failed' = 'idle';
   private readTimer?: number;
   private pending = new Set<string>();
   private drafts = new Map<string, string>();
@@ -112,6 +114,28 @@ export class App implements OnDestroy {
         this.normalized(this.newBranch) === this.normalized(this.me.branch))
     );
   }
+  showMembers() {
+    if (!this.me) {
+      if (this.register) {
+        this.register = false;
+        this.error = this.password = '';
+      }
+      document.querySelector<HTMLInputElement>('[name=email]')?.focus();
+      return;
+    }
+    this.select();
+    this.query = '';
+    this.onlyUnread = false;
+    this.profileOpen = false;
+    if (location.hash !== '#chattar') location.hash = 'chattar';
+    requestAnimationFrame(() => {
+      const list = document.querySelector('aside');
+      list?.focus();
+      list?.scrollTo(0, 0);
+      list?.querySelector('.people')?.scrollTo(0, 0);
+    });
+  }
+
   @HostListener('window:hashchange')
   navigateProfile() {
     this.profileOpen = location.hash === '#profil';
@@ -140,6 +164,7 @@ export class App implements OnDestroy {
       this.gymStep = 'view';
       this.newGym = '';
       this.me = profile;
+      this.resetRefresh();
       void this.refresh();
     } else this.me = profile;
   }
@@ -217,9 +242,11 @@ export class App implements OnDestroy {
     });
   }
 
-  private async api<T>(path: string, body?: object): Promise<T> {
+  private async api<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
     const token = this.token;
     const response = await fetch('/api/' + path, {
+      signal,
+      cache: 'no-store',
       method: body ? 'POST' : 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -312,7 +339,6 @@ export class App implements OnDestroy {
       const profile = await this.api<Profile>('user/me');
       if (this.token !== token) return;
       this.me = profile;
-      if (!profile.branch && location.hash !== '#profil') location.hash = 'profil';
       if (location.hash === '#profil') this.navigateProfile();
       const hub = (this.hub = new HubConnectionBuilder()
         .withUrl('/hubs/chat', {
@@ -366,13 +392,39 @@ export class App implements OnDestroy {
     }
   }
 
-  async refresh() {
+  private resetRefresh() {
+    clearTimeout(this.refreshTimer);
+    this.refreshState = 'idle';
+    this.refreshId++;
+  }
+
+  async refresh(manual = false) {
+    if (!this.me?.branch) {
+      this.resetRefresh();
+      this.members = [];
+      return;
+    }
+    if (manual) {
+      if (this.refreshState === 'loading') return;
+      clearTimeout(this.refreshTimer);
+      this.refreshState = 'loading';
+    }
     const token = this.token;
+    const version = ++this.refreshId;
     try {
-      const version = ++this.refreshId;
-      const list = await this.api<Conversation[]>('user/GetAllUsers');
+      const list = await this.api<Conversation[]>(
+        'user/GetAllUsers',
+        undefined,
+        AbortSignal.timeout(12000),
+      );
       if (this.token === token && version === this.refreshId) {
         this.members = list;
+        if (this.refreshState === 'loading') {
+          this.refreshState = 'done';
+          this.refreshTimer = window.setTimeout(() => (this.refreshState = 'idle'), 3000);
+        } else if (this.refreshState === 'failed') {
+          this.refreshState = 'idle';
+        }
         if (this.selected && !list.some((m) => m.id === this.selected?.id)) this.select();
         const latest = list.find((m) => m.id === this.selected?.id)?.lastMessage;
         if (latest) {
@@ -382,7 +434,9 @@ export class App implements OnDestroy {
         }
       }
     } catch (e) {
-      this.fail(e);
+      if (this.token === token && version === this.refreshId) {
+        this.refreshState = 'failed';
+      }
     }
   }
 
@@ -564,6 +618,7 @@ export class App implements OnDestroy {
     this.register = this.offline = false;
   }
   ngOnDestroy() {
+    this.resetRefresh();
     clearInterval(this.timer);
     clearTimeout(this.readTimer);
     void this.hub?.stop();
