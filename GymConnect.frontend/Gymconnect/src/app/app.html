@@ -17,7 +17,13 @@
         [attr.aria-current]="profileOpen ? 'page' : null"
         aria-label="Min profil"
       >
-        <i>{{ initials(me) }}</i><strong>{{ me.fullName }}</strong>
+        <i>
+          @if (me.photo) {
+            <img [src]="me.photo" alt="" />
+          } @else {
+            {{ initials(me) }}
+          }</i
+        ><strong>{{ me.fullName }}</strong>
         <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
       </a>
       <button class="quiet" (click)="logout()">
@@ -121,6 +127,14 @@
         <button class="primary" [disabled]="busy">
           {{ busy ? 'Vänta…' : register ? 'Skapa konto' : 'Logga in' }} <b>→</b>
         </button>
+        <div class="auth-links">
+          @if (!register) {
+            <button class="link" type="button" (click)="openPanel('forgot')">
+              Glömt lösenord?
+            </button>
+          }
+          <button class="link" type="button" (click)="openPanel('privacy')">Din integritet</button>
+        </div>
         <footer>
           {{ register ? 'Har du redan ett konto?' : 'Ny på GymConnect?' }}
           <button type="button" class="link" (click)="register = !register; error = password = ''">
@@ -137,11 +151,34 @@
     >
     <section class="profile-card">
       <div class="identity">
-        <i>{{ initials(me) }}</i>
+        <i>
+          @if (me.photo) {
+            <img [src]="me.photo" alt="" />
+          } @else {
+            {{ initials(me) }}
+          }
+        </i>
         <div>
           <small>MIN PROFIL</small>
           <h2>{{ me.fullName }}</h2>
         </div>
+      </div>
+      <div class="profile-actions">
+        <button class="soft" (click)="openPanel('profile')">Redigera profil</button>
+        <button class="soft" (click)="openPanel('settings')">Konto och integritet</button>
+      </div>
+      @if (me.bio) {
+        <p>{{ me.bio }}</p>
+      }
+      <div class="tags">
+        @for (
+          value of [me.goal, me.level, me.schedule, me.seeking ? 'Söker träningspartner' : ''];
+          track $index
+        ) {
+          @if (value) {
+            <span>{{ value }}</span>
+          }
+        }
       </div>
       <div class="gym-details">
         @if (gymSaved) {
@@ -187,7 +224,10 @@
           </div>
         </div>
         @if (gymStep === 'edit') {
-          <form ngNativeValidate (ngSubmit)="gymStep = 'confirm'; error = ''">
+          <form
+            ngNativeValidate
+            (ngSubmit)="gymStep = 'confirm'; error = ''; nameChanged || changeGym()"
+          >
             <div class="pair gym-fields">
               <label
                 >Gymnamn<input
@@ -311,11 +351,28 @@
               [(ngModel)]="query"
             />
           </div>
+          <div class="community-nav">
+            <button
+              [attr.aria-pressed]="matches"
+              (click)="matches = !matches; onlyUnread = false; query = ''"
+            >
+              Träningspartner
+            </button>
+            <button (click)="openPanel('workouts')">
+              Mina pass
+              @if (pendingWorkouts) {
+                <b>{{ pendingWorkouts }}</b>
+              }
+            </button>
+          </div>
           <div class="tabs" role="group" aria-label="Filtrera medlemmar">
-            <button [attr.aria-pressed]="!onlyUnread" (click)="onlyUnread = false">
+            <button
+              [attr.aria-pressed]="!onlyUnread && !matches"
+              (click)="matches = false; onlyUnread = false"
+            >
               Alla <b>{{ members.length }}</b>
             </button>
-            <button [attr.aria-pressed]="onlyUnread" (click)="onlyUnread = true">
+            <button [attr.aria-pressed]="onlyUnread" (click)="matches = false; onlyUnread = true">
               Olästa <b>{{ unreadCount }}</b>
             </button>
           </div>
@@ -329,9 +386,19 @@
         </div>
       } @else {
         <div class="people">
+          @if (matches) {
+            <p class="match-info">
+              @if (me.goal || me.level || me.schedule) {
+                De som har mest gemensamt med dig visas först.
+              } @else {
+                Fyll i mål, nivå och tid för att hitta en träningspartner som passar dig.
+              }
+              <button class="link" (click)="openPanel('profile')">Redigera träningsprofil</button>
+            </p>
+          }
           @let results = filtered;
           @for (m of results; track m.id; let idx = $index) {
-            @if (!idx || (!m.lastMessage && results[idx - 1].lastMessage)) {
+            @if (!matches && (!idx || (!m.lastMessage && results[idx - 1].lastMessage))) {
               <h3>{{ m.lastMessage ? 'Chattar' : 'Starta en chatt' }}</h3>
             }
             <button
@@ -341,10 +408,21 @@
               [class.unseen]="m.unreadCount"
               (click)="select(m)"
             >
-              <i [attr.data-tone]="tone(m)" aria-hidden="true">{{ initials(m) }}</i>
+              <i [attr.data-tone]="tone(m)" aria-hidden="true">
+                @if (m.photo) {
+                  <img [src]="m.photo" alt="" />
+                } @else {
+                  {{ initials(m) }}
+                }
+              </i>
               <div class="summary">
                 <div class="row">
-                  <strong>{{ m.fullName }}</strong>
+                  <strong
+                    >{{ m.fullName }}
+                    @if (m.online) {
+                      <span aria-label="Online" title="Online">●</span>
+                    }
+                  </strong>
                   @if (m.lastMessage; as last) {
                     <time>{{
                       dayLabel(last.createdAt) === 'Idag'
@@ -353,7 +431,14 @@
                     }}</time>
                   }
                 </div>
-                @if (m.lastMessage; as last) {
+                @if (matches) {
+                  <div class="clip">
+                    {{ m.goal || 'Träningspartner' }} · {{ m.schedule || 'Tid ej vald' }}
+                  </div>
+                  @if (me.goal || me.level || me.schedule) {
+                    <span class="match-text">{{ score(m) }} av 3 gemensamt</span>
+                  }
+                } @else if (m.lastMessage; as last) {
                   <div class="row preview">
                     <div class="clip">
                       {{ last.senderId === me.id ? 'Du: ' : '' }}{{ last.content }}
@@ -370,7 +455,7 @@
                           <span
                             class="seen"
                             [title]="day(last.readAt) + ' kl. ' + (last.readAt | date: 'HH:mm')"
-                            >✓✓ Seen</span
+                            >✓✓ Läst</span
                           >
                         } @else {
                           <span class="sent">✓ Ej sett</span>
@@ -396,11 +481,13 @@
                   ? 'Ingen matchning.'
                   : onlyUnread
                     ? 'Du har inga olästa meddelanden.'
-                    : 'Inga andra medlemmar ännu. Be en träningskompis ange samma gym, område, ort och land.'
+                    : matches
+                      ? 'Ingen söker en partner just nu. Du kan själv aktivera det i din profil.'
+                      : 'Inga andra medlemmar ännu. Be en träningskompis ange samma gym, område, ort och land.'
               }}
             </p>
-            @if (query || onlyUnread) {
-              <button class="link reset" (click)="query = ''; onlyUnread = false">
+            @if (query || onlyUnread || matches) {
+              <button class="link reset" (click)="query = ''; matches = false; onlyUnread = false">
                 Visa alla medlemmar
               </button>
             }
@@ -420,13 +507,27 @@
               <span class="dot"></span>
             }
           </button>
-          <i [attr.data-tone]="tone(selected)">{{ initials(selected) }}</i>
-          <div class="summary">
-            <strong>{{ selected.fullName }}</strong>
-            <div class="clip">
-              {{ me.gym }} · {{ me.branch ? me.branch + ' · ' : '' }}{{ me.city }}
+          <button class="peer-link" aria-label="Visa medlemsprofil" (click)="openPanel('peer')">
+            <i [attr.data-tone]="tone(selected)">
+              @if (currentPeer?.photo) {
+                <img [src]="currentPeer?.photo" alt="" />
+              } @else {
+                {{ initials(selected) }}
+              }
+            </i>
+            <div class="summary">
+              <strong>{{ currentPeer?.fullName }} ›</strong>
+              <div class="clip">
+                @if (typing) {
+                  Skriver…
+                } @else {
+                  {{ currentPeer?.online ? 'Online · ' : '' }}{{ me.gym }} ·
+                  {{ me.branch ? me.branch + ' · ' : '' }}{{ me.city }}
+                }
+              </div>
             </div>
-          </div>
+          </button>
+          <button class="soft invite-btn" (click)="openPanel('invite')">Bjud in</button>
           @if (remaining) {
             <button type="button" class="jump" (click)="showUnread()" [disabled]="loading">
               <span class="dot"></span>{{ remaining }} {{ remaining === 1 ? 'oläst' : 'olästa' }}
@@ -456,13 +557,25 @@
               [class.mine]="m.sender.id === me.id"
               [attr.data-unread]="m.receiver.id === me.id && !m.readAt ? m.id : null"
             >
-              <div class="bubble">{{ m.content }}</div>
+              <div class="bubble">
+                @if (m.image) {
+                  <img
+                    class="chat-photo"
+                    [src]="m.image"
+                    alt="Delad bild"
+                    (load)="scheduleRead()"
+                  />
+                }
+                @if (!m.image || m.content !== 'Bild') {
+                  {{ m.content }}
+                }
+              </div>
               <time [attr.datetime]="m.createdAt" [title]="day(m.createdAt)"
                 >{{ m.createdAt | date: 'HH:mm' }}
                 @if (m.sender.id === me.id) {
                   @if (m.readAt) {
                     <span class="seen"
-                      >✓✓ Seen · {{ day(m.readAt) }} kl. {{ m.readAt | date: 'HH:mm' }}</span
+                      >✓✓ Läst · {{ day(m.readAt) }} kl. {{ m.readAt | date: 'HH:mm' }}</span
                     >
                   } @else {
                     <span class="sent">✓ Skickat · Ej sett</span>
@@ -475,7 +588,13 @@
               <p>Hämtar meddelanden…</p>
             } @else {
               <div class="intro">
-                <i [attr.data-tone]="tone(selected)">{{ initials(selected) }}</i>
+                <i [attr.data-tone]="tone(selected)">
+                  @if (currentPeer?.photo) {
+                    <img [src]="currentPeer?.photo" alt="" />
+                  } @else {
+                    {{ initials(selected) }}
+                  }
+                </i>
                 <h2>Säg hej till {{ selected.fullName.split(' ')[0] }}!</h2>
                 <p>Ni tränar båda på {{ me.gym }} · {{ me.branch }}.</p>
                 <button
@@ -492,9 +611,39 @@
         @if (error) {
           <p role="alert">{{ error }}</p>
         }
+        @if (showTools || image) {
+          <div class="chat-tools">
+            @if (image) {
+              <img [src]="image" alt="Vald bild" /><button class="link" (click)="image = ''">
+                Ta bort
+              </button>
+            } @else {
+              <button class="soft" (click)="upload.click()">Bild</button>
+              <input
+                hidden
+                #upload
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                (change)="picture(upload, false)"
+              />
+              @for (icon of ['💪', '🔥', '👏', '😊', '👍', '🏋️']; track icon) {
+                <button (click)="draft = draft + icon">{{ icon }}</button>
+              }
+            }
+          </div>
+        }
         <form class="compose" (ngSubmit)="send()">
+          <button
+            type="button"
+            class="extras"
+            aria-label="Bild och emojis"
+            (click)="showTools = !showTools"
+          >
+            {{ showTools ? '×' : '+' }}
+          </button>
           <input
             #message
+            (ngModelChange)="typingNow()"
             placeholder="Skriv ett meddelande…"
             aria-label="Meddelande"
             [(ngModel)]="draft"
@@ -503,7 +652,11 @@
             name="message"
             autocomplete="off"
           />
-          <button class="primary" [disabled]="!draft.trim() || sending" aria-label="Skicka">
+          <button
+            class="primary"
+            [disabled]="(!draft.trim() && !image) || sending"
+            aria-label="Skicka"
+          >
             <span>Skicka</span
             ><svg viewBox="0 0 24 24"><path d="M3 3l18 9-18 9 3-9-3-9Zm3 9h15" /></svg>
           </button>
@@ -514,6 +667,17 @@
           <h2>TRÄNA BÄTTRE<br /><em>TILLSAMMANS.</em></h2>
           @if (!me.branch) {
             <p>Hitta en träningskompis på ditt gym.</p>
+          } @else if (matches) {
+            @if (filtered[0]; as partner) {
+              <p>Se vad ni har gemensamt och planera ett pass.</p>
+              <button class="primary" (click)="select(partner); openPanel('peer')">
+                Visa profil · {{ partner.fullName.split(' ')[0] }} <b>→</b>
+              </button>
+            } @else {
+              <p>
+                Ingen matchning ännu. Du kan själv välja att söka en träningspartner i profilen.
+              </p>
+            }
           } @else if (firstUnread; as next) {
             <p>
               Du har {{ unreadCount }}
@@ -540,3 +704,338 @@
     </section>
   </main>
 }
+<dialog id="community" aria-labelledby="dialog-title" (cancel)="closePanel()">
+  <div class="row modal-top">
+    <small>GYMCONNECT</small
+    ><button aria-label="Stäng" class="dismiss" (click)="closePanel()">×</button>
+  </div>
+  @switch (panel) {
+    @case ('privacy') {
+      <h2 id="dialog-title">Din integritet</h2>
+      <p>
+        Vi sparar namn, e-post, lösenord i hashad form och gymuppgifter för ditt konto. Din e-post
+        visas inte för andra medlemmar.
+      </p>
+      <p>
+        Den som anger samma gym, område, ort och land kan se ditt namn, din profil och skriva till
+        dig. Gymuppgifter är självrapporterade. Onlinestatus visar aktivitet i appen, aldrig din
+        fysiska plats.
+      </p>
+      <p>
+        Privata meddelanden och bilder sparas på servern. Gruppinlägg visas för deltagare som tackat
+        ja. Aktiva blockeringar döljer kontakt och meddelanden åt båda håll. Rapporter sparas för
+        manuell granskning.
+      </p>
+      <p>
+        Du kan ändra eller radera din profil under Konto. När du raderar kontot tas även privata
+        meddelanden, egna gruppinlägg, egna pass och kopplade rapporter bort.
+      </p>
+    }
+    @case ('forgot') {
+      <h2 id="dialog-title">Glömt lösenord?</h2>
+      <p>Vi skickar en engångskod till din e-postadress.</p>
+      <label>E-postadress<input type="email" autocomplete="email" [(ngModel)]="email" /></label>
+      <button class="primary" [disabled]="working || !email.trim()" (click)="account('forgot')">
+        Skicka kod
+      </button>
+      <button class="link" (click)="openPanel('reset')">Jag har redan en kod</button>
+    }
+    @case ('reset') {
+      <h2 id="dialog-title">Nytt lösenord</h2>
+      <label>Engångskod<input autocomplete="one-time-code" [(ngModel)]="code" /></label>
+      <label
+        >Nytt lösenord<input
+          type="password"
+          placeholder="Minst 8 tecken"
+          autocomplete="new-password"
+          [(ngModel)]="secret"
+      /></label>
+      <button
+        class="primary"
+        [disabled]="working || !code || secret.length < 8"
+        (click)="account('reset')"
+      >
+        Spara lösenord
+      </button>
+    }
+    @case ('complete') {
+      <h2 id="dialog-title">Klart</h2>
+      <button class="primary" (click)="closePanel()">Stäng</button>
+    }
+    @case ('profile') {
+      <h2 id="dialog-title">Din träningsprofil</h2>
+      <p>Du väljer vad du vill dela med personer på ditt gym.</p>
+      <div class="photo-row">
+        @if (form.photo) {
+          <img [src]="form.photo" alt="Profilbild" /><button class="link" (click)="form.photo = ''">
+            Ta bort
+          </button>
+        }
+        <button class="soft" (click)="photoFile.click()">Välj profilbild</button>
+        <input
+          hidden
+          #photoFile
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          (change)="picture(photoFile, true)"
+        />
+      </div>
+      <div class="pair">
+        <label>Förnamn<input [(ngModel)]="form.firstName" maxlength="100" /></label>
+        <label>Efternamn<input [(ngModel)]="form.lastName" maxlength="100" /></label>
+      </div>
+      <label
+        >Om mig<textarea
+          rows="3"
+          maxlength="350"
+          placeholder="Vad gillar du att träna?"
+          [(ngModel)]="form.bio"
+        ></textarea>
+      </label>
+      <label
+        >Träningsmål eller intresse<select [(ngModel)]="form.goal">
+          <option value="">Ej valt</option>
+          @for (
+            v of ['Styrketräning', 'Kondition', 'Rörlighet', 'Gruppträning', 'Allsidig träning'];
+            track v
+          ) {
+            <option>{{ v }}</option>
+          }
+        </select></label
+      >
+      <div class="pair">
+        <label
+          >Nivå<select [(ngModel)]="form.level">
+            <option value="">Ej valt</option>
+            <option>Nybörjare</option>
+            <option>Van</option>
+            <option>Avancerad</option>
+          </select></label
+        >
+        <label
+          >Träningstid<select [(ngModel)]="form.schedule">
+            <option value="">Ej valt</option>
+            <option>Morgon</option>
+            <option>Lunch</option>
+            <option>Eftermiddag</option>
+            <option>Kväll</option>
+            <option>Helg</option>
+          </select></label
+        >
+      </div>
+      <label class="check"
+        ><input type="checkbox" [(ngModel)]="form.seeking" /> Jag söker en träningspartner</label
+      >
+      <label class="check"
+        ><input type="checkbox" [(ngModel)]="form.showOnline" /> Visa när jag är online i
+        appen</label
+      >
+      <button
+        class="primary"
+        [disabled]="working || !form.firstName?.trim() || !form.lastName?.trim()"
+        (click)="saveProfile()"
+      >
+        Spara profil
+      </button>
+    }
+    @case ('settings') {
+      <h2 id="dialog-title">Konto och integritet</h2>
+      <div class="setting">
+        <strong>E-post</strong>
+        @if (me?.emailVerified) {
+          <span>Verifierad</span>
+        } @else {
+          <button class="link" [disabled]="working" (click)="account('verify')">Skicka kod</button>
+        }
+      </div>
+      @if (!me?.emailVerified) {
+        <button class="link" (click)="openPanel('confirm')">Ange e-postkod</button>
+      }
+      <div class="setting">
+        <strong>Webbnotiser</strong
+        ><button class="soft" (click)="toggleAlerts()">
+          {{ alerts ? 'Stäng av' : 'Aktivera' }}
+        </button>
+      </div>
+      <p>Notiser gäller i den här fliken när den är öppen i bakgrunden.</p>
+      <div class="setting">
+        <strong>Tema</strong
+        ><button class="soft" (click)="toggleTheme()">
+          {{ light ? 'Byt till mörkt' : 'Byt till ljust' }}
+        </button>
+      </div>
+      <h3>Blockerade medlemmar</h3>
+      @for (b of blocks; track b.id) {
+        <div class="setting">
+          {{ b.fullName
+          }}<button class="link" [disabled]="working" (click)="act('unblock', b.id)">
+            Avblockera
+          </button>
+        </div>
+      } @empty {
+        <p>Ingen är blockerad.</p>
+      }
+      <div class="row">
+        <button class="link" (click)="openPanel('privacy')">Din integritet</button
+        ><button class="danger" (click)="openPanel('delete')">Radera konto</button>
+      </div>
+    }
+    @case ('confirm') {
+      <h2 id="dialog-title">Verifiera e-post</h2>
+      <label>Engångskod<input autocomplete="one-time-code" [(ngModel)]="code" /></label>
+      <button class="primary" [disabled]="working || !code" (click)="account('confirm')">
+        Verifiera
+      </button>
+    }
+    @case ('delete') {
+      <h2 id="dialog-title">Radera ditt konto?</h2>
+      <p>
+        Din profil, dina privata chattar, egna gruppinlägg och pass du skapat raderas permanent. Det
+        går inte att ångra.
+      </p>
+      <label
+        >Bekräfta med lösenord<input
+          type="password"
+          autocomplete="current-password"
+          [(ngModel)]="secret"
+      /></label>
+      <button class="danger" [disabled]="working || !secret" (click)="account('delete')">
+        Radera permanent
+      </button>
+    }
+    @case ('peer') {
+      @if (currentPeer; as m) {
+        @if (m.photo) {
+          <img class="portrait" [src]="m.photo" alt="Profilbild" />
+        }
+        <h2 id="dialog-title">{{ m.fullName }}</h2>
+        <p>{{ me?.gym }} · {{ me?.branch }}</p>
+        <div class="tags">
+          @for (
+            value of [m.goal, m.level, m.schedule, m.seeking ? 'Söker träningspartner' : ''];
+            track $index
+          ) {
+            @if (value) {
+              <span>{{ value }}</span>
+            }
+          }
+        </div>
+        <p>{{ m.bio || 'Ingen presentation ännu.' }}</p>
+        <button class="primary" (click)="openPanel('invite')">Bjud in till ett pass</button>
+        <div class="row">
+          <button class="soft" (click)="openPanel('report')">Rapportera</button
+          ><button class="danger" (click)="openPanel('block')">Blockera</button>
+        </div>
+      }
+    }
+    @case ('report') {
+      <h2 id="dialog-title">Rapportera {{ selected?.fullName }}</h2>
+      <label>Vad hände?<textarea maxlength="500" rows="4" [(ngModel)]="reason"></textarea></label>
+      <button
+        class="primary"
+        [disabled]="working || !reason.trim()"
+        (click)="act('report', selected!.id)"
+      >
+        Skicka rapport
+      </button>
+    }
+    @case ('block') {
+      <h2 id="dialog-title">Blockera {{ selected?.fullName }}?</h2>
+      <p>
+        Ni döljs för varandra och kan inte längre skriva till varandra. Du kan avblockera personen
+        under Konto.
+      </p>
+      <button class="danger" [disabled]="working" (click)="act('block', selected!.id)">
+        Ja, blockera
+      </button>
+    }
+    @case ('workouts') {
+      <h2 id="dialog-title">Mina pass</h2>
+      <button class="primary" (click)="openPanel('invite')">+ Bjud in till pass</button>
+      @for (w of workouts; track w.id) {
+        <section class="workout">
+          <small>{{ w.start | date: 'dd/MM/yyyy · HH:mm' }}</small>
+          <h3>{{ w.title }}</h3>
+          <p>
+            Värd · {{ memberName(w.host) }}<br />Deltagare ·
+            @for (id of w.participants; track id; let last = $last) {
+              {{ memberName(id) }}{{ last ? '' : ', ' }}
+            }
+          </p>
+          <div class="row">
+            @if (w.joined) {
+              <button class="soft" (click)="openGroup(w)">Gruppchatt</button>
+            } @else {
+              <button class="soft" [disabled]="working" (click)="respond(w, true)">Tacka ja</button>
+            }
+            <button class="danger" [disabled]="working" (click)="respond(w, false)">
+              {{ w.host === me?.id ? 'Ställ in' : w.joined ? 'Lämna' : 'Tacka nej' }}
+            </button>
+          </div>
+        </section>
+      } @empty {
+        <p>Inga pass ännu. Bjud in en eller flera träningskompisar.</p>
+      }
+    }
+    @case ('invite') {
+      <h2 id="dialog-title">Bjud in till ett pass</h2>
+      <label
+        >Aktivitet<input placeholder="Exempelvis benpass" maxlength="80" [(ngModel)]="title"
+      /></label>
+      <label>Datum och tid<input type="datetime-local" [(ngModel)]="start" /></label>
+      <h3>Välj deltagare · {{ invitees.length }} / 20</h3>
+      <div class="invites">
+        @for (m of members; track m.id) {
+          <label class="check"
+            ><input
+              type="checkbox"
+              [checked]="invitees.includes(m.id)"
+              (change)="toggleInvite(m.id)"
+            />{{ m.fullName }}</label
+          >
+        } @empty {
+          <p>Det finns inga fler medlemmar på ditt gym ännu.</p>
+        }
+      </div>
+      <p>Alla inbjudna kan se vilka som tackat ja. Gruppchatten öppnas när du deltar.</p>
+      <button
+        class="primary"
+        [disabled]="working || !title.trim() || !start || !invitees.length || invitees.length > 20"
+        (click)="invite()"
+      >
+        Skicka inbjudan
+      </button>
+    }
+    @case ('group') {
+      <button class="link" (click)="openPanel('workouts')">← Mina pass</button>
+      <h2 id="dialog-title">{{ group?.title }}</h2>
+      <p>Gruppchatt · {{ group?.start | date: 'dd/MM HH:mm' }}</p>
+      <div class="posts" aria-live="polite">
+        @for (post of posts; track post.id) {
+          <article>
+            <strong>{{ memberName(post.author) }}</strong> ·
+            {{ post.created | date: 'dd/MM HH:mm' }}
+            <div>{{ post.text }}</div>
+          </article>
+        } @empty {
+          <p>Skriv första meddelandet till gruppen.</p>
+        }
+      </div>
+      <form class="row" (ngSubmit)="sendPost()">
+        <input
+          name="post"
+          placeholder="Skriv till gruppen"
+          aria-label="Skriv till gruppen"
+          maxlength="1000"
+          [(ngModel)]="postText"
+        /><button class="soft" [disabled]="working || !postText.trim()">Skicka</button>
+      </form>
+    }
+  }
+  @if (notice) {
+    <p role="status">{{ notice }}</p>
+  }
+  @if (panelError) {
+    <p role="alert">{{ panelError }}</p>
+  }
+</dialog>

@@ -100,6 +100,46 @@ describe('App', () => {
     expect(app.members).toEqual([member]);
   });
 
+  it('only matches people seeking a partner and ranks common preferences first', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+    app.me = {
+      id: 'me',
+      fullName: 'Test',
+      gym: 'SATS',
+      city: 'Uppsala',
+      branch: 'Centrum',
+      country: 'Sverige',
+      nextGymChangeAt: null,
+      goal: 'Kondition',
+      schedule: 'Kväll',
+      level: 'Van',
+    };
+    app.members = [
+      { id: 'one', fullName: 'Alex', unreadCount: 0, seeking: true, goal: 'Kondition' },
+      {
+        id: 'two',
+        fullName: 'Kim',
+        unreadCount: 0,
+        seeking: false,
+        goal: 'Kondition',
+        schedule: 'Kväll',
+        level: 'Van',
+      },
+      {
+        id: 'three',
+        fullName: 'Pat',
+        unreadCount: 0,
+        seeking: true,
+        goal: 'Kondition',
+        schedule: 'Kväll',
+      },
+    ];
+    app.matches = true;
+    expect(app.filtered.map((m) => m.id)).toEqual(['three', 'one']);
+    app.matches = false;
+    expect(app.filtered.map((m) => m.id)).toEqual(['one', 'two', 'three']);
+  });
+
   it('should render title', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -164,6 +204,6 @@ describe('Conversation status', () => {
     app.members = [{ ...member, unreadCount: 0, lastMessage: { ...lastMessage, senderId: 'me' } }];
     expect(status()).toContain('Ej sett');
     app.members[0].lastMessage!.readAt = createdAt;
-    expect(status()).toContain('Seen');
+    expect(status()).toContain('Läst');
   });
 });

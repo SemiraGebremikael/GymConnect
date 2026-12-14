@@ -22,7 +22,7 @@ namespace GymConnect.Api.Mappings
             return new MessageResponseDto
             {
                 Id = message.Id,
-                Content = message.Content,
+                Content = message.Content, Image = message.Image,
                 CreatedAt = message.CreatedAt,
                 ReadAt = message.ReadAt,
                 Sender = message.Sender!.ToDto(),

@@ -23,6 +23,7 @@ namespace GymConnect.Api.Models
         [ForeignKey(nameof(ReceiverId))]
         public User? Receiver { get; set; }
 
+        public string Image { get; set; } = "";
         [Required]
         [Column("content")]
         public string Content { get; set; } = string.Empty;

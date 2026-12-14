@@ -1,6 +1,6 @@
 # GymConnect
 
-Medlemmar anger gym eller kedja, anläggning, ort och land. Alla fyra uppgifter måste stämma överens för att se varandra och chatta. Stora och små bokstäver samt extra mellanslag saknar betydelse. Ort och anläggning anges som fritext utan förslag.
+Medlemmar anger gym eller kedja, område, ort och land. Alla fyra uppgifter måste stämma överens för att se varandra och chatta. Stora och små bokstäver samt extra mellanslag saknar betydelse. Ort och område anges som fritext utan förslag.
 
 Gymtillhörigheten är självrapporterad. Vem som helst som anger samma uppgifter kan se namnen på medlemmarna. Meddelanden sparas i PostgreSQL och är tillgängliga för de två deltagarna via API:t. Appen visar ingen platsdata eller närvaro på gymmet.
 
@@ -39,14 +39,43 @@ Bakgrundsbild från [Unsplash](https://images.unsplash.com/photo-1534438327276-1
 
 Kör `dotnet ef database update` i GymConnect.Api före uppdateringen. Migreringen MessageReadReceipts lägger till read_at i PostgreSQL. Äldre meddelanden saknar tidigare visningstid och räknas därför som olästa tills mottagaren visar dem i den nya versionen.
 
-Den senaste konversationen visas först. Inuti en konversation visas nyaste meddelandet längst ned. Den gröna pricken och antalet visar hur många meddelanden du har kvar att läsa. Läst gäller inkommande meddelanden. Ej sett och Seen visar om mottagaren har öppnat ditt senaste meddelande. Med filtret Olästa kan du visa bara de konversationerna. Tryck på antalet olästa i chatten för att hoppa till ett oläst meddelande. Om det finns äldre meddelanden kan du ladda dem med Visa äldre meddelanden.
+Den senaste konversationen visas först. Inuti en konversation visas nyaste meddelandet längst ned. Den gröna pricken och antalet visar hur många meddelanden du har kvar att läsa. Ej sett och Läst visar om mottagaren har öppnat ditt senaste meddelande. Med filtret Olästa kan du visa bara de konversationerna. Tryck på antalet olästa i chatten för att hoppa till ett oläst meddelande. Om det finns äldre meddelanden kan du ladda dem med Visa äldre meddelanden.
 
-Seen anger den första gången meddelandet syntes i mottagarens aktiva chatt. Tiden lagras i UTC och visas i webbläsarens lokala tidszon. En visning bekräftar inte att personen läst texten. Utkast sparas i minnet när du byter chatt och rensas när du loggar ut eller laddar om sidan.
+Läst anger den första gången meddelandet syntes i mottagarens aktiva chatt. Tiden lagras i UTC och visas i webbläsarens lokala tidszon. En visning bekräftar inte att personen läst texten. Utkast sparas i minnet när du byter chatt och rensas när du loggar ut eller laddar om sidan.
 
 ## Min profil och gymbyte
 
-Klicka på ditt namn eller dina initialer i sidhuvudet för att öppna Min profil. Välj Ändra uppgifter och granska ändringarna innan du sparar. Landet behålls.
+Klicka på ditt namn eller dina initialer i sidhuvudet för att öppna Min profil. Välj Ändra uppgifter. Spara ändrar ort och område direkt. Vid namnbyte behöver du även bekräfta. Landet behålls.
 
-Bara ett ändrat gymnamn startar en spärr på tre kalendermånader. Ort och anläggning kan ändras när som helst och påverkar inte spärrdatumet. Befintliga spärrdatum för gymnamnet behålls. Servern beräknar datumet i UTC och profilen visar lokal tid. Gamla meddelanden sparas men är bara tillgängliga mellan personer på samma anläggning.
+Bara ett ändrat gymnamn startar en spärr på tre kalendermånader. Ort och område kan ändras när som helst och påverkar inte spärrdatumet. Befintliga spärrdatum för gymnamnet behålls. Servern beräknar datumet i UTC och profilen visar lokal tid. Gamla meddelanden sparas men är bara tillgängliga mellan personer på samma område.
 
-Kör `dotnet ef database update` i GymConnect.Api före start så att även migreringen GymBranch installeras. Äldre konton behöver välja anläggning innan medlemslistan och chattarna blir tillgängliga. Att fylla i en saknad anläggning på samma gym och ort ändrar inte datumet för nästa möjliga byte.
+Kör `dotnet ef database update` i GymConnect.Api före start så att även migreringen GymBranch installeras. Äldre konton behöver välja område innan medlemslistan och chattarna blir tillgängliga. Att fylla i ett saknat område på samma gym och ort ändrar inte datumet för nästa möjliga byte.
+
+## Gemenskap och kontosäkerhet
+
+Uppdatera databasen med `dotnet ef database update` innan du startar den nya versionen. Migreringen Community kräver PostgreSQL. Tidigare sessioner behöver logga in igen. Starta frontend och API från samma version.
+
+Under Min profil kan du spara presentation, bild, mål, nivå och träningstid. Träningspartner visar dem som frivilligt söker sällskap. Varje gemensamt ifyllt val ger en poäng. Onlinestatus är avstängd från början och bygger på aktivitet i appen de senaste 45 sekunderna. Webbläsarnotiser kräver tillstånd och en öppen bakgrundsflik.
+
+Tryck på namnet i en privat chatt för att öppna profilen, rapportera eller blockera. Båda deltagarnas åtkomst till direktmeddelanden spärras vid blockering. Rapporter finns i PostgreSQL-tabellen `"Actions"` där `"Block" = false`. De behöver granskas manuellt av behörig personal. Bestäm ansvarig, kontaktväg och gallringstid och komplettera integritetsinformationen före offentlig lansering.
+
+Mina pass stöder upp till 20 inbjudna. Endast deltagare som tackat ja och värden har tillgång till gruppchatten. De 100 senaste synliga inläggen visas. Blockeringar och gymgränser gäller även här. Inställda pass och deras gruppinlägg tas bort. Konto­borttagning tar även bort privata meddelanden, egna gruppinlägg, egna pass och kopplade rapporter.
+
+### E-post
+
+Ange följande miljövariabler i driftmiljöns hemlighetshanterare. Spara aldrig lösenord eller koder i Git.
+
+- `Mail__Host`, `Mail__Port` (standard 587), `Mail__From`, `Mail__User` och `Mail__Password` för SMTP med STARTTLS.
+- Bara för lokala tester kan en SMTP-mottagare på 127.0.0.1 användas utan TLS i Development.
+
+Glömt lösenord och verifiering av e-post använder en engångskod per konto. Koden gäller i 15 minuter och kan ersättas efter en minut. Lösenordsbyte avslutar tidigare sessioner. Utan SMTP visas ett meddelande om att e-posttjänsten inte är ansluten.
+
+### Alternativa stavningar av områden
+
+Använd `AreaAliases__<nyckel>` med det officiella områdesnamnet som värde när två stavningar säkert avser samma anläggning. Alias gäller vid registrering och ändring av gymuppgifter. Befintliga profiler ändras inte automatiskt.
+
+Nyckeln är SHA-256 av gymnamn, område, ort och land i den ordningen. Normalisera varje fält med MemberQueries.Clean, konvertera till gemener med ToLowerInvariant och URL-koda med Uri.EscapeDataString innan fälten sammanfogas med ett lodrätt streck. Använd UTF-8 och versala hexadecimala tecken för hashvärdet. Exempel på nyckelberäkning för SATS i Sigma, Upplands Väsby.
+
+```sh
+printf '%s' 'sats|sigma|upplands%20v%C3%A4sby|sverige' | sha256sum | cut -d' ' -f1 | tr a-f A-F
+```

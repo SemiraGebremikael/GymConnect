@@ -16,7 +16,7 @@ namespace GymConnect.Api.Services
             _context = context;
         }
 
-        public async Task<MessageResponseDto> SendMessageAsync(Guid senderId, Guid receiverId, string content)
+        public async Task<MessageResponseDto> SendMessageAsync(Guid senderId, Guid receiverId, string content, string image)
         {
             if (!await _context.Peers(senderId).AnyAsync(u => u.Id == receiverId))
                 throw new UnauthorizedAccessException();
@@ -25,7 +25,7 @@ namespace GymConnect.Api.Services
             {
                 SenderId = senderId,
                 ReceiverId = receiverId,
-                Content = content,
+                Content = content, Image = image,
                 CreatedAt = DateTime.UtcNow
             };
 
