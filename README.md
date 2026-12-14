@@ -39,6 +39,6 @@ Bakgrundsbild från [Unsplash](https://images.unsplash.com/photo-1534438327276-1
 
 Kör `dotnet ef database update` i GymConnect.Api före uppdateringen. Migreringen MessageReadReceipts lägger till read_at i PostgreSQL. Äldre meddelanden saknar tidigare visningstid och räknas därför som olästa tills mottagaren visar dem i den nya versionen.
 
-Den senaste konversationen visas först. Inuti en konversation visas nyaste meddelandet längst ned. Den gröna pricken betyder att det finns olästa meddelanden. Med filtret Olästa kan du visa bara de konversationerna. Tryck på antalet olästa i chatten för att hoppa till ett oläst meddelande. Om det finns äldre meddelanden kan du ladda dem med Visa äldre meddelanden.
+Den senaste konversationen visas först. Inuti en konversation visas nyaste meddelandet längst ned. Den gröna pricken och antalet visar hur många meddelanden du har kvar att läsa. Läst gäller inkommande meddelanden. Ej sett och Seen visar om mottagaren har öppnat ditt senaste meddelande. Med filtret Olästa kan du visa bara de konversationerna. Tryck på antalet olästa i chatten för att hoppa till ett oläst meddelande. Om det finns äldre meddelanden kan du ladda dem med Visa äldre meddelanden.
 
-Visat anger den första gången meddelandet syntes i mottagarens aktiva chatt. Tiden lagras i UTC och visas i webbläsarens lokala tidszon. En visning bekräftar inte att personen läst texten. Utkast sparas i minnet när du byter chatt och rensas när du loggar ut eller laddar om sidan.
+Seen anger den första gången meddelandet syntes i mottagarens aktiva chatt. Tiden lagras i UTC och visas i webbläsarens lokala tidszon. En visning bekräftar inte att personen läst texten. Utkast sparas i minnet när du byter chatt och rensas när du loggar ut eller laddar om sidan.

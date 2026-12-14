@@ -169,14 +169,28 @@
                 } @else {
                   <div class="clip">Starta en chatt</div>
                 }
-                @if (m.unreadCount) {
-                  <span
-                    class="dot"
-                    role="img"
-                    [attr.aria-label]="m.unreadCount + ' olästa meddelanden'"
-                  ></span>
-                }
               </div>
+              @if (m.lastMessage; as last) {
+                <div class="member-status">
+                  @if (m.unreadCount) {
+                    <span class="new-label"
+                      ><span class="dot" aria-hidden="true"></span> {{ m.unreadCount }}
+                      {{ m.unreadCount === 1 ? 'oläst' : 'olästa' }}
+                    </span>
+                  }
+                  @if (last.senderId === me.id) {
+                    @if (last.readAt) {
+                      <span class="seen" [title]="day(last.readAt)"
+                        >✓✓ Seen · {{ last.readAt | date: 'HH:mm' }}</span
+                      >
+                    } @else {
+                      <span class="sent">✓ Ej sett</span>
+                    }
+                  } @else if (!m.unreadCount) {
+                    <span class="opened">✓ Läst</span>
+                  }
+                </div>
+              }
             </div>
           </button>
         } @empty {
@@ -244,10 +258,10 @@
                 @if (m.sender.id === me.id) {
                   @if (m.readAt) {
                     <span class="seen"
-                      >✓✓ Visat {{ day(m.readAt) }} kl. {{ m.readAt | date: 'HH:mm' }}</span
+                      >✓✓ Seen · {{ day(m.readAt) }} kl. {{ m.readAt | date: 'HH:mm' }}</span
                     >
                   } @else {
-                    <span class="sent">✓ Skickat</span>
+                    <span class="sent">✓ Skickat · Ej sett</span>
                   }
                 }
               </time>

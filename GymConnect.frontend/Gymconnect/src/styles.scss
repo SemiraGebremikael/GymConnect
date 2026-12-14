@@ -669,3 +669,42 @@ article time {
 .jump:hover {
   background: #28301d;
 }
+
+.person.unseen {
+  background: #222b19;
+  box-shadow: inset 3px 0 var(--accent);
+}
+.person.unseen:hover {
+  background: #2b361f;
+}
+.member-status,
+.new-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.member-status {
+  flex-wrap: wrap;
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.new-label {
+  font-weight: 700;
+}
+.new-label .dot {
+  margin: 0 1px;
+  width: 9px;
+  height: 9px;
+}
+.opened {
+  color: var(--muted);
+}
+.mine .seen,
+.member-status .seen {
+  color: var(--accent);
+  font-weight: 600;
+}
+.mine time {
+  font-size: 12px;
+}
