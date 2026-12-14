@@ -1,1 +1,178 @@
-<router-outlet></router-outlet>
+<header>
+  <strong class="logo"
+    ><svg viewBox="0 0 40 32" aria-hidden="true">
+      <path d="M2 12v8m5-14v20m5-23v26m0-13h16m0-13v26m5-23v20m5-14v8" /></svg
+    >Gym<span>Connect</span></strong
+  >
+  @if (me) {
+    <button class="quiet" (click)="logout()">Logga ut ↗</button>
+  }
+</header>
+@if (!me) {
+  <main class="welcome">
+    <section class="hero">
+      <small>DIN TRÄNINGSGEMENSKAP</small>
+      <h1>SAMMA GYM.<br /><em>NYA VÄNNER.</em></h1>
+      <p>Hitta andra som tränar på ditt gym och planera nästa pass tillsammans.</p>
+    </section>
+    <section class="login">
+      <form (ngSubmit)="submit()" ngNativeValidate>
+        <h2>{{ register ? 'Skapa konto' : 'Välkommen tillbaka' }}</h2>
+        <p>
+          {{
+            register
+              ? 'Andra på samma gym kan se ditt namn och skriva till dig.'
+              : 'Logga in för att se vem som tränar på ditt gym.'
+          }}
+        </p>
+        @if (register) {
+          <div class="pair">
+            <label
+              >Förnamn<input
+                required
+                maxlength="100"
+                name="firstName"
+                autocomplete="given-name"
+                [(ngModel)]="firstName"
+            /></label>
+            <label
+              >Efternamn<input
+                required
+                maxlength="100"
+                name="lastName"
+                autocomplete="family-name"
+                [(ngModel)]="lastName"
+            /></label>
+          </div>
+          <label
+            >Gym och anläggning<input
+              required
+              maxlength="100"
+              name="gym"
+              placeholder="T.ex. SATS Odenplan"
+              [(ngModel)]="gym.name"
+          /></label>
+          <div class="pair">
+            <label>Ort<input name="city" required maxlength="100" [(ngModel)]="gym.city" /></label>
+            <label
+              >Land<input name="country" required maxlength="100" [(ngModel)]="gym.country"
+            /></label>
+          </div>
+        }
+        <label
+          >E-postadress<input
+            required
+            type="email"
+            placeholder="namn@exempel.se"
+            name="email"
+            autocomplete="email"
+            [(ngModel)]="email"
+        /></label>
+        <label
+          >Lösenord<input
+            required
+            [minlength]="register ? 8 : 1"
+            type="password"
+            [placeholder]="register ? 'Minst 8 tecken' : 'Ditt lösenord'"
+            [autocomplete]="register ? 'new-password' : 'current-password'"
+            name="password"
+            [(ngModel)]="password"
+        /></label>
+        @if (error) {
+          <p role="alert">{{ error }}</p>
+        }
+        <button class="primary" [disabled]="busy">
+          {{ busy ? 'Vänta…' : register ? 'Skapa konto' : 'Logga in' }} <b>→</b>
+        </button>
+        <footer>
+          {{ register ? 'Har du redan ett konto?' : 'Ny på GymConnect?' }}
+          <button type="button" class="link" (click)="register = !register; error = password = ''">
+            {{ register ? 'Logga in' : 'Skapa konto' }}
+          </button>
+        </footer>
+      </form>
+    </section>
+  </main>
+} @else {
+  <main class="home" [class.chatting]="selected">
+    <aside>
+      <small>MITT GYM</small>
+      <h2>{{ me.gym }}</h2>
+      <p>{{ me.city }} · {{ me.fullName }}</p>
+      <input type="search" placeholder="Sök på namn" aria-label="Sök på namn" [(ngModel)]="query" />
+      <div class="row">
+        <strong>Medlemmar ({{ members.length }})</strong
+        ><button class="link" (click)="error = ''; refresh()">Uppdatera</button>
+      </div>
+      @for (m of filtered; track m.id) {
+        <button class="person" [class.active]="selected?.id === m.id" (click)="select(m)">
+          <i>{{ initials(m) }}</i>{{ m.fullName }}
+          @if (unread.has(m.id)) {
+            <span>Nytt</span>
+          } @else {
+            <b>›</b>
+          }
+        </button>
+      } @empty {
+        <p>
+          {{
+            members.length
+              ? 'Ingen matchning.'
+              : 'Inga andra medlemmar ännu. Be en träningskompis ange samma anläggning, ort och land.'
+          }}
+        </p>
+      }
+      @if (error && !selected) {
+        <p role="alert">{{ error }}</p>
+      }
+    </aside>
+    <section class="room">
+      @if (selected) {
+        <div class="person">
+          <button class="link" aria-label="Till medlemslistan" (click)="select()">←</button
+          ><i>{{ initials(selected) }}</i
+          >{{ selected.fullName }}
+        </div>
+        @if (offline) {
+          <p>Chatten uppdateras var 15:e sekund.</p>
+        }
+        <div class="thread" aria-live="polite">
+          @if (more) {
+            <button class="link" [disabled]="loading" (click)="history(page + 1)">
+              Visa äldre meddelanden
+            </button>
+          }
+          @for (m of messages; track m.id) {
+            <article [class.mine]="m.sender.id === me.id">
+              {{ m.content }}<time>{{ m.createdAt | date: 'dd/MM HH:mm' }}</time>
+            </article>
+          } @empty {
+            <p>{{ loading ? 'Hämtar meddelanden…' : 'Säg hej till ' + selected.fullName + '!' }}</p>
+          }
+          <div id="bottom"></div>
+        </div>
+        @if (error) {
+          <p role="alert">{{ error }}</p>
+        }
+        <form class="compose" (ngSubmit)="send()">
+          <input
+            placeholder="Skriv ett meddelande…"
+            aria-label="Meddelande"
+            [(ngModel)]="draft"
+            maxlength="2000"
+            [disabled]="sending"
+            name="message"
+            autocomplete="off"
+          />
+          <button class="primary" [disabled]="!draft.trim() || sending">Skicka →</button>
+        </form>
+      } @else {
+        <div class="empty">
+          <small>PRIVAT CHATT</small>
+          <h2>Vem vill du träna med?</h2>
+          <p>Välj en medlem för att börja chatta.</p>
+        </div>
+      }
+    </section>
+  </main>
+}

@@ -1,46 +1,52 @@
-﻿using GymConnect.Api.Models;
+using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+using System.Text;
 using GymConnect.Api.Dto;
+using GymConnect.Api.Models;
 using GymConnect.Api.Services;
+using Microsoft.AspNetCore.Authentication.BearerToken;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace GymConnect.Api.Controllers
+namespace GymConnect.Api.Controllers;
+
+[ApiController, AllowAnonymous, Route("api/auth")]
+public class AuthController(IAuthService auth) : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class AuthController : ControllerBase
+    public record LoginRequest([Required, EmailAddress] string Email, [Required] string Password);
+
+    [HttpPost("login")]
+    public async Task<IActionResult> Login(LoginRequest request)
     {
-        private readonly IAuthService _authService;
+        var user = await auth.LoginAsync(request.Email.Trim().ToLowerInvariant(), request.Password);
+        return user == null ? Unauthorized() : Session(user.Id);
+    }
 
-        public AuthController(IAuthService authService)
-        {
-            _authService = authService;
-        }
-        [HttpPost("Register")]
-        public async Task<IActionResult> Register([FromBody] RegisterRequestDto request)
-        {
-            try
-            {
-                var user = new User
-                {
-                    FirstName = request.FirstName,
-                    LastName = request.LastName,
-                    Email = request.Email,
-                    PasswordHash = request.Password,
-                    Gym = new Gym
-                    {
-                        Name = request.Gym.Name,
-                        Country = request.Gym.Country,
-                        City = request.Gym.City
-                    }
-                };
+    [HttpPost("register")]
+    public async Task<IActionResult> Register(RegisterRequestDto request)
+    {
+        if (request.Gym is not { } gym ||
+            new[] { request.FirstName, request.LastName, gym.Name, gym.City, gym.Country }
+                .Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 100) ||
+            !new EmailAddressAttribute().IsValid(request.Email) ||
+            request.Password.Length < 8 || Encoding.UTF8.GetByteCount(request.Password) > 72)
+            return BadRequest(new { message = "Kontrollera uppgifterna och välj ett lösenord på minst 8 tecken (max 72 byte)." });
 
-                 await _authService.RegisterAsync(user);
-                return Ok();
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-        }
+        var user = new User
+        {
+            FirstName = request.FirstName.Trim(), LastName = request.LastName.Trim(),
+            Email = request.Email.Trim().ToLowerInvariant(), PasswordHash = request.Password,
+            Gym = new Gym { Name = gym.Name.Trim(), City = gym.City.Trim(), Country = gym.Country.Trim() }
+        };
+        try { await auth.RegisterAsync(user); }
+        catch (ArgumentException ex) { return Conflict(new { message = ex.Message }); }
+        return Session(user.Id);
+    }
+
+    private IActionResult Session(Guid id)
+    {
+        var identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, id.ToString()) },
+            BearerTokenDefaults.AuthenticationScheme);
+        return SignIn(new ClaimsPrincipal(identity), BearerTokenDefaults.AuthenticationScheme);
     }
 }

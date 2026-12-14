@@ -1,62 +1,30 @@
-﻿using GymConnect.Api.Dto;
-using GymConnect.Api.Models;
+using GymConnect.Api.Peristence;
 using GymConnect.Api.Services;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System;
-using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 
-namespace GymConnect.Api.Controllers
+namespace GymConnect.Api.Controllers;
+
+[ApiController, Route("api/user")]
+public class UserController(AppDbContext db) : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class UserController : ControllerBase
+    [HttpGet("me")]
+    public async Task<IActionResult> Me()
     {
-        private readonly IUserService _userService ;
+        var id = User.AccountId();
+        var profile = await db.users.Where(u => u.Id == id)
+            .Select(u => new { u.Id, FullName = u.FirstName + " " + u.LastName,
+                Gym = u.Gym!.Name, u.Gym.City }).SingleOrDefaultAsync();
+        return profile == null ? Unauthorized() : Ok(profile);
+    }
 
-        public UserController(IUserService userService)
-        {
-            _userService = userService;
-        }
-
-
-        [HttpGet("GetAllUsers")]
-       public async Task<ActionResult<IEnumerable<UserDto>>> GetAllUsers( string gymName)
-        {
-            try
-            {
-                var resualt = await _userService.GetAllUsersAsync(gymName);
-                if (!resualt.Any())
-                    return NotFound("No users were found for that gym.");
-                return Ok(resualt);
-
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-        }
-
-        [HttpGet("Search")]
-        public async Task<IActionResult> SearchUsers([FromQuery] string query = "")
-        {
-            try
-            {
-                var result = await _userService.SearchAsync(query);
-
-                if (!result.Any())
-                    return NotFound("No users were found ");
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new { error = ex.Message });
-            }
-        }
-
-
-
-
+    [HttpGet("GetAllUsers"), HttpGet("Search")]
+    public async Task<IActionResult> Members(string query = "")
+    {
+        var members = db.Peers(User.AccountId());
+        if (!string.IsNullOrWhiteSpace(query))
+            members = members.Where(u => (u.FirstName + " " + u.LastName).ToLower().Contains(query.Trim().ToLower()));
+        return Ok(await members.OrderBy(u => u.FirstName).ThenBy(u => u.LastName)
+            .Select(u => new { u.Id, FullName = u.FirstName + " " + u.LastName }).ToListAsync());
     }
 }

@@ -24,8 +24,8 @@ namespace GymConnect.Api.Mappings
                 Id = message.Id,
                 Content = message.Content,
                 CreatedAt = message.CreatedAt,
-                Sender = message.Sender.ToDto(),
-                Receiver = message.Receiver.ToDto()
+                Sender = message.Sender!.ToDto(),
+                Receiver = message.Receiver!.ToDto()
             };
         }
     }

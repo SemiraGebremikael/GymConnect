@@ -1,54 +1,40 @@
-﻿using GymConnect.Api.Dto;
-using GymConnect.Api.Dtos;
+using GymConnect.Api.Dto;
+using GymConnect.Api.Hubs;
 using GymConnect.Api.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 
-namespace GymConnect.Api.Controllers
+namespace GymConnect.Api.Controllers;
+
+[ApiController, Route("api/message")]
+public class MessageController(IMessageService messages, IHubContext<ChatHub> hub) : ControllerBase
 {
-    [ApiController]
-    [Route("api/[controller]")]
-    public class MessageController : ControllerBase
+    [HttpPost("SendMessage")]
+    public async Task<IActionResult> SendMessage(MessageRequestDto request)
     {
-        private readonly IMessageService _messageService;
-
-        public MessageController(IMessageService messageService)
+        if (string.IsNullOrWhiteSpace(request.Content) || request.Content.Length > 2000)
+            return BadRequest();
+        var id = User.AccountId();
+        try
         {
-            _messageService = messageService;
+            var result = await messages.SendMessageAsync(id, request.ReceiverId, request.Content.Trim());
+            await hub.Clients.Users(id.ToString(), request.ReceiverId.ToString())
+                .SendAsync("ReceiveMessage", result);
+            return Ok(result);
         }
-
-        [HttpPost("SendMessage")]
-        public async Task<IActionResult> SendMessage([FromBody] MessageRequestDto request)
-        {
-            try
-            {
-                var result = await _messageService.SendMessageAsync(request.SenderId, request.ReceiverId, request.Content);
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new { error = ex.Message });
-            }
-        }
-
-        [HttpGet("GetConversation")]
-        public async Task<IActionResult> GetConversation([FromQuery] GetConversationRequestDto request) 
-        {
-            try
-            {
-                var result = await _messageService.GetConversationAsync(
-                 request.UserId,
-                 request.OtherUserId,
-                 request.Page,
-                 request.PageSize
-         );
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new { error = ex.Message });
-            }
-        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
     }
 
-   
+    [HttpGet("GetConversation")]
+    public async Task<IActionResult> GetConversation([FromQuery] GetConversationRequestDto request)
+    {
+        if (request.Page is < 1 or > 1000000 || request.PageSize is < 1 or > 100)
+            return BadRequest();
+        try
+        {
+            return Ok(await messages.GetConversationAsync(User.AccountId(), request.OtherUserId,
+                request.Page, request.PageSize));
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+    }
 }
