@@ -266,6 +266,47 @@ describe('App', () => {
     expect(page.querySelectorAll('.posts .seen').length).toBe(1);
   });
 
+  it('refreshes a cached group on entry and counts the fourth participant', async () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.me = {
+      id: 'me',
+      fullName: 'Alex',
+      gym: 'SATS',
+      city: 'Uppsala',
+      branch: 'Centrum',
+      country: 'Sverige',
+      nextGymChangeAt: null,
+    };
+    const cached = {
+      id: 'one',
+      title: 'Benpass',
+      host: 'me',
+      joined: true,
+      participants: ['me', 'b', 'c'],
+      start: '2030-01-01T10:00:00Z',
+    };
+    app.workouts = [cached];
+    const current = { ...cached, participants: [...cached.participants, 'd'] };
+    spyOn(window, 'fetch').and.resolveTo(Response.json([current]));
+    spyOn(app, 'loadPosts').and.resolveTo();
+    const members = spyOn(app, 'refresh').and.resolveTo();
+    const refresh = spyOn(app, 'loadWorkouts').and.callThrough();
+    const oldUrl = location.href;
+    try {
+      history.replaceState(null, '', '#grupp/one');
+      app.navigateProfile();
+      await refresh.calls.mostRecent().returnValue;
+      fixture.detectChanges();
+      const header = fixture.nativeElement.querySelector('.participants');
+      expect(members).toHaveBeenCalled();
+      expect(header.textContent).toContain('4 deltagare');
+      expect(header.querySelectorAll('.avatar-stack i').length).toBe(4);
+    } finally {
+      history.replaceState(null, '', oldUrl);
+    }
+  });
+
   it('should render title', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();

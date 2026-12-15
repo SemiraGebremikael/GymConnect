@@ -186,7 +186,7 @@
           </div>
           <button class="participants" (click)="openPanel('participants')" aria-haspopup="dialog">
             <div class="avatar-stack" aria-hidden="true">
-              @for (id of active.participants.slice(0, 3); track id) {
+              @for (id of active.participants.slice(0, 4); track id) {
                 @let person = groupMember(id);
                 <i [attr.data-tone]="tone(person)">
                   @if (person.photo) {

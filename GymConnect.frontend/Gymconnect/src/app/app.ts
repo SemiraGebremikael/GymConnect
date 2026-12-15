@@ -145,7 +145,7 @@ export class App implements OnDestroy {
         this.blocks = await this.api<Member[]>('community/blocks');
       });
     }
-    if (panel === 'workouts') {
+    if (panel === 'workouts' || panel === 'participants') {
       void this.loadWorkouts();
     }
     if (panel === 'invite') {
@@ -467,6 +467,10 @@ export class App implements OnDestroy {
       this.postText = this.groupDrafts.get(id) ?? '';
       this.groupLoading = true;
     }
+    if (
+      workout.participants.some((i) => i !== this.me?.id && !this.members.some((m) => m.id === i))
+    )
+      void this.refresh();
     this.group = workout;
     void this.loadPosts(id);
   }
@@ -663,8 +667,8 @@ export class App implements OnDestroy {
     if (this.panel) this.closePanel();
     if (!location.hash.startsWith('#grupp/')) this.exitGroup();
     else if (this.me) {
-      if (this.workouts.some((w) => w.id === location.hash.slice(7))) this.syncGroup();
-      else void this.loadWorkouts();
+      // A member may have joined since the workout list was opened.
+      void this.loadWorkouts();
     }
     this.profileOpen = location.hash === '#profil';
     this.gymStep = 'view';
@@ -922,6 +926,7 @@ export class App implements OnDestroy {
       hub.onreconnecting(() => (this.offline = true));
       hub.onreconnected(() => {
         this.offline = false;
+        void this.loadWorkouts();
         void this.syncProfile();
         void this.refresh();
         void this.history();
@@ -1029,6 +1034,12 @@ export class App implements OnDestroy {
     const dates = new Map(receipts.map((r) => [r.id, r.readAt]));
     for (const m of this.messages) m.readAt ??= dates.get(m.id) ?? null;
     void this.refresh();
+  }
+
+  @HostListener('document:visibilitychange')
+  @HostListener('window:focus')
+  refreshActiveGroup() {
+    if (this.group && !document.hidden && document.hasFocus()) void this.loadWorkouts();
   }
 
   @HostListener('document:visibilitychange')
