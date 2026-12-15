@@ -13,6 +13,7 @@ public class WorkoutsController(AppDbContext db, IHubContext<ChatHub> hub) : Con
 {
     Guid Id => User.AccountId();
     public record Invite(string Title, DateTimeOffset Start, Guid[] Members);
+    public record MoreInvites(Guid[] Members);
     public record Answer(bool Join);
     public record Post(string Text, string Image = "");
     public record ReadPosts(Guid[] PostIds);
@@ -58,6 +59,30 @@ public class WorkoutsController(AppDbContext db, IHubContext<ChatHub> hub) : Con
         return Ok(new { workout.Id });
     }
 
+    [HttpPost("{id:guid}/invite")]
+    public async Task<IActionResult> InviteMore(Guid id, MoreInvites input)
+    {
+        if (input.Members.Length is < 1 or > 20) return BadRequest();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var w = await db.Workouts.FromSqlInterpolated(
+            $"SELECT * FROM \"Workouts\" WHERE \"Id\" = {id} AND \"Host\" = {Id} FOR UPDATE")
+            .SingleOrDefaultAsync();
+        if (w == null || !await Accessible().AnyAsync(x => x.Id == id)) return Forbid();
+        if (w.Start <= DateTime.UtcNow) return BadRequest(new { message = "Passet har redan startat." });
+        var ids = input.Members.Distinct().ToArray();
+        if (ids.Contains(Id) || await db.Peers(Id).CountAsync(u => ids.Contains(u.Id)) != ids.Length)
+            return Forbid();
+        if (w.Invited.Intersect(ids).Any())
+            return Conflict(new { message = "Någon är redan inbjuden. Gå tillbaka till Mina pass och välj igen." });
+        if (w.Invited.Length + ids.Length > 20)
+            return BadRequest(new { message = "Du kan bjuda in högst 20 personer per pass." });
+        w.Invited = w.Invited.Concat(ids).ToArray();
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        await Notify(w);
+        return Ok(new { });
+    }
+
     [HttpGet]
     public async Task<IActionResult> List()
     {
@@ -77,6 +102,8 @@ public class WorkoutsController(AppDbContext db, IHubContext<ChatHub> hub) : Con
             return new
             {
                 row.Unread,
+                Invited = w.Host == Id ? w.Invited.Where(peers.Contains).ToArray() : null,
+                Remaining = w.Host == Id ? 20 - w.Invited.Length : (int?)null,
                 w.Id,
                 w.Title,
                 w.Host,

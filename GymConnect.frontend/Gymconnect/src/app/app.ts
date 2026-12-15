@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { HubConnection, HubConnectionBuilder, HttpTransportType } from '@microsoft/signalr';
 
 interface Workout {
+  invited?: string[];
+  remaining?: number;
   unread?: number;
   id: string;
   title: string;
@@ -104,6 +106,7 @@ export class App implements OnDestroy {
   private groupDrafts = new Map<string, string>();
   posts: GroupPost[] = [];
   postText = '';
+  inviteTarget?: Workout;
   invitees: string[] = [];
   title = '';
   start = '';
@@ -128,7 +131,8 @@ export class App implements OnDestroy {
       : (this.members.find((m) => m.id === id)?.fullName ?? 'Tidigare medlem');
   }
 
-  openPanel(panel: string) {
+  openPanel(panel: string, target?: Workout) {
+    this.inviteTarget = target;
     this.modalVersion++;
     this.pendingResponse = undefined;
     this.panel = panel;
@@ -145,7 +149,7 @@ export class App implements OnDestroy {
       void this.loadWorkouts();
     }
     if (panel === 'invite') {
-      this.invitees = this.selected ? [this.selected.id] : [];
+      this.invitees = !target && this.selected ? [this.selected.id] : [];
       this.title = this.start = '';
     }
     this.dialog?.showModal();
@@ -359,6 +363,17 @@ export class App implements OnDestroy {
       if (this.group) this.groupError = 'Kunde inte uppdatera passet.';
     }
   }
+  canInviteMore(w: Workout) {
+    return w.host === this.me?.id && Date.parse(w.start) > Date.now() && (w.remaining ?? 0) > 0;
+  }
+  get availableMembers() {
+    const target = this.inviteTarget;
+    return target
+      ? this.members.filter(
+          (m) => !target.invited?.includes(m.id) && !target.participants.includes(m.id),
+        )
+      : this.members;
+  }
   toggleInvite(id: string) {
     this.invitees = this.invitees.includes(id)
       ? this.invitees.filter((i) => i !== id)
@@ -366,13 +381,21 @@ export class App implements OnDestroy {
   }
   invite() {
     void this.perform(async () => {
-      await this.api('workouts', {
-        members: this.invitees,
-        title: this.title,
-        start: new Date(this.start).toISOString(),
-      });
+      const target = this.inviteTarget;
+      const version = this.modalVersion;
+      if (target) {
+        await this.api('workouts/' + target.id + '/invite', { members: this.invitees });
+      } else
+        await this.api('workouts', {
+          members: this.invitees,
+          title: this.title,
+          start: new Date(this.start).toISOString(),
+        });
+      if (version !== this.modalVersion) return;
       this.openPanel('workouts');
-      this.notice = 'Inbjudan skickad.';
+      this.notice = target
+        ? 'Inbjudan skickad till ' + this.invitees.length + ' för passet ' + target.title + '.'
+        : 'Inbjudan skickad.';
     });
   }
   confirmResponse(w: Workout) {

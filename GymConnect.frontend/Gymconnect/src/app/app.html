@@ -547,7 +547,7 @@
               [attr.aria-pressed]="!onlyUnread && !matches"
               (click)="matches = false; onlyUnread = false"
             >
-              Alla <b>{{ members.length }}</b>
+              Alla
             </button>
             <button [attr.aria-pressed]="onlyUnread" (click)="matches = false; onlyUnread = true">
               Olästa <b>{{ unreadCount }}</b>
@@ -1195,6 +1195,11 @@
                   >
                 }
               </button>
+              @if (canInviteMore(w)) {
+                <button class="soft add-guests" (click)="openPanel('invite', w)">
+                  + Bjud in fler
+                </button>
+              }
             } @else {
               <button class="soft" [disabled]="working" (click)="respond(w, true)">Tacka ja</button>
             }
@@ -1208,29 +1213,52 @@
       }
     }
     @case ('invite') {
-      <h2 id="dialog-title">Bjud in till ett pass</h2>
-      <label
-        >Aktivitet<input placeholder="Exempelvis benpass" maxlength="80" [(ngModel)]="title"
-      /></label>
-      <label>Datum och tid<input type="datetime-local" [(ngModel)]="start" /></label>
-      <h3>Välj deltagare · {{ invitees.length }} / 20</h3>
+      @let limit = inviteTarget?.remaining ?? 20;
+      @if (inviteTarget; as pass) {
+        <button class="link" [disabled]="working" (click)="openPanel('workouts')">
+          ← Mina pass
+        </button>
+        <h2 id="dialog-title">Bjud in fler</h2>
+        <p>
+          <strong>{{ pass.title }}</strong> · {{ pass.start | date: 'dd/MM/yyyy · HH:mm' }}
+        </p>
+      } @else {
+        <h2 id="dialog-title">Bjud in till ett pass</h2>
+        <label
+          >Aktivitet<input placeholder="Exempelvis benpass" maxlength="80" [(ngModel)]="title"
+        /></label>
+        <label>Datum och tid<input type="datetime-local" [(ngModel)]="start" /></label>
+      }
+      <h3>Välj deltagare · {{ invitees.length }} / {{ limit }}</h3>
       <div class="invites">
-        @for (m of members; track m.id) {
+        @for (m of availableMembers; track m.id) {
           <label class="check"
             ><input
               type="checkbox"
               [checked]="invitees.includes(m.id)"
+              [disabled]="working || (invitees.length >= limit && !invitees.includes(m.id))"
               (change)="toggleInvite(m.id)"
             />{{ m.fullName }}</label
           >
         } @empty {
-          <p>Det finns inga fler medlemmar på ditt gym ännu.</p>
+          <p>
+            {{
+              inviteTarget
+                ? 'Det finns ingen mer att bjuda in på ditt gym.'
+                : 'Det finns inga fler medlemmar på ditt gym ännu.'
+            }}
+          </p>
         }
       </div>
       <p>Alla inbjudna kan se vilka som tackat ja. Gruppchatten öppnas när du deltar.</p>
       <button
         class="primary"
-        [disabled]="working || !title.trim() || !start || !invitees.length || invitees.length > 20"
+        [disabled]="
+          working ||
+          (!inviteTarget && (!title.trim() || !start)) ||
+          !invitees.length ||
+          invitees.length > limit
+        "
         (click)="invite()"
       >
         Skicka inbjudan
