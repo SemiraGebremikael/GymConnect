@@ -244,16 +244,44 @@ await request(
   { ...invite, members: [outsider.id] },
   403,
 );
-const session = await request("workouts", host.token, invite);
+const session = await request("workouts", host.token, { ...invite, members: [guest.id] });
 const workout = "workouts/" + session.id;
 const posts = workout + "/posts";
 await request(posts, guest.token, null, 403);
 await request(workout + "/answer", outsider.token, { join: true }, 403);
-for (const member of [guest, friend]) {
-  await request(workout + "/answer", member.token, { join: true });
-}
+await request(workout + "/answer", guest.token, { join: true });
+const add = workout + "/invite";
+const more = { members: [friend.id] };
+await request(add, guest.token, more, 403);
+await request(add, host.token, { members: [outsider.id] }, 403);
+await request(add, host.token, { members: [host.id] }, 403);
+await request(add, host.token, more);
+await request(add, host.token, more, 409);
+const getPass = async (user) =>
+  (await request("workouts", user.token)).find((w) => w.id === session.id);
+assert.deepEqual((await getPass(host)).invited, [guest.id, friend.id]);
+assert.equal((await getPass(host)).remaining, 18);
+assert.equal((await getPass(guest)).invited, null);
+assert.equal((await getPass(friend)).joined, false);
+await request(posts, friend.token, null, 403);
+await request(workout + "/answer", friend.token, { join: true });
+console.log("Host-only follow-up invitations passed");
 await request(posts, guest.token, { text: "Vi ses!" });
-assert.equal((await request(posts, friend.token))[0].text, "Vi ses!");
+const [groupMessage] = await request(posts, friend.token);
+assert.equal(groupMessage.text, "Vi ses!");
+assert.equal(groupMessage.unread, true);
+const unreadGroup = async (user) =>
+  (await request("workouts", user.token)).find((w) => w.id === session.id)
+    .unread;
+assert.equal(await unreadGroup(friend), 1);
+assert.equal(await unreadGroup(guest), 0);
+const seenGroup = { postIds: [groupMessage.id] };
+await request(workout + "/read", outsider.token, seenGroup, 403);
+await request(workout + "/read", friend.token, seenGroup);
+await request(workout + "/read", friend.token, seenGroup);
+assert.equal(await unreadGroup(friend), 0);
+assert.equal(await unreadGroup(host), 1);
+assert.equal((await request(posts, guest.token))[0].seen, true);
 await request("community/action", friend.token, {
   action: "report",
   target: guest.id,
@@ -283,9 +311,30 @@ await request("community/action", friend.token, {
 });
 assert.equal((await request(posts, friend.token)).length, 1);
 await request(workout + "/answer", guest.token, { join: false });
+await request(workout + "/answer", guest.token, { join: false }, 403);
+const history = await request(posts, friend.token);
+assert.equal(history.length, 2);
+assert.equal(await unreadGroup(friend), 0);
+assert.equal(history[0].isDeparture, false);
+assert.equal(history[1].isDeparture, true);
+assert.equal(history[1].author, guest.id);
+assert.equal(history[1].text, "Kim Test lämnade gruppen.");
+assert.ok(Date.parse(history[1].created) >= Date.parse(history[0].created));
 await request(posts, guest.token, null, 403);
 await request(workout + "/answer", host.token, { join: false });
 assert.deepEqual(await request("workouts", friend.token), []);
 console.log(
   "Profiles, invitations, group access, blocking and cancellation passed",
+);
+
+const declined = await request("workouts", host.token, invite);
+await request("workouts/" + declined.id + "/answer", guest.token, {
+  join: false,
+});
+assert.deepEqual(
+  await request("workouts/" + declined.id + "/posts", host.token),
+  [],
+);
+console.log(
+  "Group departure recorded once, declined invitation remains private",
 );

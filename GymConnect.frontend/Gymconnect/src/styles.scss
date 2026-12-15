@@ -1106,9 +1106,54 @@ i img,
   font-size: 13px;
 }
 .community-nav {
-  margin-top: 12px;
+  margin: 0 auto 0 clamp(6px, 2vw, 36px);
+  flex-wrap: nowrap;
   gap: 8px;
 }
+.community-nav b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 12px;
+  background: #cbfa49;
+  color: #18210e;
+}
+@media (min-width: 761px) {
+  header:has(.community-nav) .account strong {
+    max-width: clamp(0px, 100vw - 830px, 25vw);
+  }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  header:has(.community-nav) .account strong,
+  header:has(.community-nav) .profile-link svg {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  header:has(.community-nav) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: 64px 44px;
+    gap: 0;
+    height: 120px;
+    padding: 0 14px 11px;
+  }
+  .community-nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  header:has(.community-nav) + .home {
+    height: calc(100dvh - 120px);
+  }
+  .home .room,
+  .home aside {
+    height: 100%;
+  }
+}
+
 .community-nav button,
 .soft,
 .danger {
@@ -1123,7 +1168,8 @@ i img,
   flex: 1;
   white-space: nowrap;
   font-size: 13px;
-  padding: 11px 7px;
+  padding: 0 15px;
+  height: 44px;
 }
 .community-nav button[aria-pressed='true'],
 .soft:hover,
@@ -1131,7 +1177,9 @@ i img,
   border-color: var(--accent);
   color: var(--accent);
 }
-.community-nav b,
+.community-nav b {
+  font-size: 12px;
+}
 .match-text {
   font-size: 12px;
   color: var(--accent);
@@ -1170,9 +1218,6 @@ i img,
 }
 .peer-link strong {
   font-size: 16px;
-}
-.chatHead .invite-btn {
-  white-space: nowrap;
 }
 .compose button.extras {
   font-size: 24px;
@@ -1305,8 +1350,7 @@ body:has(dialog[open]) {
   border-top: 1px solid var(--line);
   font-size: 14px;
 }
-.workout,
-.posts article {
+.workout {
   background: #222824;
   border-radius: 16px;
   padding: 16px;
@@ -1315,22 +1359,10 @@ body:has(dialog[open]) {
 .workout small {
   letter-spacing: 1px;
 }
-.posts,
 .invites {
   max-height: 36dvh;
   overflow: auto;
   margin: 10px 0;
-}
-.posts article {
-  font-size: 13px;
-  color: var(--muted);
-  max-width: 95%;
-}
-.posts article div {
-  font-size: 16px;
-  color: #fafbf8;
-  margin-top: 6px;
-  white-space: pre-wrap;
 }
 @media (max-width: 760px) {
   .chatHead {
@@ -1339,16 +1371,12 @@ body:has(dialog[open]) {
   .peer-link {
     gap: 6px;
   }
-  .chatHead .invite-btn {
-    padding: 9px;
-    font-size: 12px;
-  }
   .peer-link i {
     width: 34px;
     height: 34px;
   }
   .community-nav button {
-    min-height: 40px;
+    padding: 0 8px;
   }
   .profile-actions {
     margin: 16px 14px 0;
@@ -1393,7 +1421,6 @@ body:has(dialog[open]) {
   .rule,
   .destination,
   .workout,
-  .posts article,
   .bubble,
   .person:hover,
   .person.active,
@@ -1422,7 +1449,6 @@ body:has(dialog[open]) {
   .profile-link,
   .quiet,
   .tabs button,
-  .posts article div,
   .account strong {
     color: #162110;
   }
@@ -1487,4 +1513,283 @@ body:has(dialog[open]) {
 }
 #community .pair select {
   font-size: 14px;
+}
+.posts article.departure {
+  width: 100%;
+  max-width: 100%;
+  padding: 12px 4px;
+  background: transparent;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.5;
+}
+.posts .departure time {
+  display: block;
+  margin: 2px 0 0;
+  color: inherit;
+}
+
+#community.workout-list {
+  width: min(740px, 95vw);
+  padding: clamp(16px, 4vw, 36px);
+}
+.pass-heading,
+.group-title,
+.participants,
+.pass-back,
+.avatar-stack,
+.group-date,
+.attendee {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pass-heading,
+.group-title {
+  justify-content: space-between;
+}
+#community .pass-heading h2 {
+  margin: 0;
+  font-size: clamp(24px, 4vw, 32px);
+}
+.pass-heading .primary {
+  padding: 10px 16px;
+  min-height: 44px;
+  font-weight: bold;
+  font-size: 14px;
+}
+.workout-list .workout {
+  padding: 22px;
+  border: 1px solid var(--line);
+  margin: 18px 0 0;
+}
+#community.workout-list .workout h3 {
+  margin-top: 12px;
+  font-size: 22px;
+}
+.workout-list .workout.has-new {
+  border-color: var(--accent);
+}
+.workout-list .row {
+  flex-wrap: wrap;
+}
+.group-count {
+  display: inline-block;
+  padding: 3px 8px;
+  background: #cbfa49;
+  color: #192108;
+  border-radius: 20px;
+  font-size: 12px;
+}
+#community p.unread-summary {
+  color: var(--accent);
+}
+.attendee {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.attendee span,
+.attendee .clip {
+  font-size: 13px;
+}
+.attendee .clip {
+  color: var(--muted);
+  margin-top: 4px;
+}
+.group-page {
+  --surface: #161918;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: calc(100dvh - 80px);
+  background: #101212;
+}
+.group-width {
+  width: min(900px, 100%);
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 40px);
+}
+.group-head {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0 20px;
+}
+.pass-back {
+  color: var(--accent);
+  font-size: 14px;
+  min-height: 36px;
+}
+.group-title {
+  margin-top: 6px;
+}
+.group-title h2 {
+  font-size: clamp(23px, 3vw, 32px);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.group-date {
+  font-size: 14px;
+  color: var(--muted);
+  gap: 7px;
+  margin-top: 8px;
+}
+.group-date svg,
+.participants svg {
+  width: 16px;
+  height: 16px;
+}
+.participants {
+  font-size: 14px;
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+  border-radius: 28px;
+  flex-shrink: 0;
+  min-height: 44px;
+  color: inherit;
+}
+.participants:hover {
+  border-color: var(--accent);
+}
+.avatar-stack {
+  gap: 0;
+}
+.avatar-stack i {
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--surface);
+  font-size: 11px;
+}
+.avatar-stack i + i {
+  margin-left: -8px;
+}
+.group-stream {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.group-stream .posts {
+  padding-block: 12px;
+}
+.group-welcome {
+  margin: 9vh auto 0;
+  text-align: center;
+  padding: 20px;
+}
+.group-welcome small {
+  justify-content: center;
+}
+.group-welcome h3 {
+  font-size: 24px;
+  margin: 18px auto 10px;
+}
+.posts article:not(.departure) {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-block: 22px;
+}
+.posts article.mine {
+  flex-direction: row-reverse;
+}
+.posts article i {
+  width: 36px;
+  height: 36px;
+  font-size: 12px;
+}
+.post-body {
+  min-width: 0;
+}
+.post-body strong {
+  display: block;
+  font-size: 13px;
+  margin: 0 0 6px 4px;
+  overflow-wrap: anywhere;
+}
+.post-body time,
+.post-body time span {
+  color: var(--muted);
+}
+.post-body .chat-photo {
+  display: block;
+  max-height: 36dvh;
+}
+.posts .departure {
+  font-size: 13px;
+}
+.group-footer {
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding: 14px 0 max(env(safe-area-inset-bottom), 16px);
+}
+.group-footer .compose {
+  margin: 0;
+}
+.group-footer .compose .primary {
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: #141912;
+  background: #cbfa49;
+}
+.group-footer .chat-tools {
+  padding: 0 0 12px;
+}
+.light .group-page {
+  --surface: white;
+  background: #f2f5f2;
+}
+.light .posts .date::before,
+.light .posts .date::after {
+  background: var(--line);
+}
+@media (max-width: 760px) {
+  header:has(+ .group-page) {
+    display: none;
+  }
+  .group-page {
+    height: 100dvh;
+  }
+  .group-head {
+    padding: 6px 0 14px;
+  }
+  .group-title {
+    margin-top: 3px;
+    gap: 5px;
+  }
+  .group-date {
+    font-size: 12px;
+  }
+  .participants {
+    font-size: 13px;
+    gap: 3px;
+    padding: 8px;
+  }
+  .avatar-stack {
+    display: none;
+  }
+  .posts article {
+    max-width: 93%;
+  }
+  .posts article:not(.departure) {
+    gap: 7px;
+  }
+  .posts article i {
+    width: 30px;
+    height: 30px;
+  }
+  .group-footer {
+    padding-top: 10px;
+  }
+  .pass-heading {
+    flex-wrap: wrap;
+  }
+  .workout-list .workout {
+    padding: 15px;
+  }
+  .pass-heading .primary {
+    font-size: 13px;
+    padding: 8px 11px;
+  }
 }

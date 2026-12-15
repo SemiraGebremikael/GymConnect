@@ -34,6 +34,13 @@ namespace GymConnect.Api.Migrations
                     b.Property<DateTime>("Created")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Image")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsDeparture")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasColumnType("text");
@@ -46,6 +53,21 @@ namespace GymConnect.Api.Migrations
                     b.HasIndex("WorkoutId", "Created");
 
                     b.ToTable("Posts");
+                });
+
+            modelBuilder.Entity("GymConnect.Api.Models.GroupRead", b =>
+                {
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ReaderId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("PostId", "ReaderId");
+
+                    b.HasIndex("ReaderId");
+
+                    b.ToTable("GroupReads");
                 });
 
             modelBuilder.Entity("GymConnect.Api.Models.Gym", b =>
@@ -270,6 +292,21 @@ namespace GymConnect.Api.Migrations
                     b.HasOne("GymConnect.Api.Models.Workout", null)
                         .WithMany()
                         .HasForeignKey("WorkoutId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GymConnect.Api.Models.GroupRead", b =>
+                {
+                    b.HasOne("GymConnect.Api.Models.GroupPost", null)
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GymConnect.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReaderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
