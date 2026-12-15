@@ -43,6 +43,37 @@ describe('App', () => {
     expect(fixture.nativeElement.querySelector('.person')?.textContent).toContain('Alex');
   });
 
+  it('opens partner matching from the header while chatting', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.me = {
+      id: 'me',
+      fullName: 'Test',
+      gym: 'SATS',
+      city: 'Uppsala',
+      branch: 'Centrum',
+      country: 'Sverige',
+      nextGymChangeAt: null,
+    };
+    app.selected = { id: 'other', fullName: 'Alex' };
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.chatHead')?.textContent).not.toContain('Bjud in');
+    expect(root.querySelector('aside .community-nav')).toBeNull();
+    const buttons = root.querySelectorAll<HTMLButtonElement>('header .logo + nav button');
+    expect(buttons[1].textContent).toContain('Mina pass');
+    const original = location.href;
+    try {
+      buttons[0].click();
+      fixture.detectChanges();
+      expect(app.selected).toBeUndefined();
+      expect(app.matches).toBeTrue();
+      expect(root.querySelector('.match-info')).toBeTruthy();
+    } finally {
+      history.replaceState(history.state, '', original);
+    }
+  });
+
   it('opens home from the profile even without an area', () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance;
@@ -138,6 +169,101 @@ describe('App', () => {
     expect(app.filtered.map((m) => m.id)).toEqual(['three', 'one']);
     app.matches = false;
     expect(app.filtered.map((m) => m.id)).toEqual(['one', 'two', 'three']);
+  });
+
+  for (const [label, host, joined] of [
+    ['Ställ in', 'me', true],
+    ['Lämna', 'peer', true],
+    ['Tacka nej', 'peer', false],
+  ] as const) {
+    it('confirms ' + label + ' inside the app and supports cancellation', async () => {
+      const fixture = TestBed.createComponent(App);
+      const app = fixture.componentInstance;
+      app.me = {
+        id: 'me',
+        fullName: 'Alex',
+        gym: 'SATS',
+        city: 'Solna',
+        branch: 'Centrum',
+        country: 'Sverige',
+        nextGymChangeAt: null,
+      };
+      app.workouts = [
+        {
+          id: 'one',
+          title: 'Benpass',
+          host,
+          joined,
+          participants: [host],
+          start: '2030-01-01T10:00:00Z',
+        },
+      ];
+      spyOn(app, 'loadWorkouts').and.resolveTo();
+      const request = spyOn(window, 'fetch').and.resolveTo(Response.json({}));
+      const perform = spyOn(app, 'perform').and.callThrough();
+      const click = (selector: string) => {
+        fixture.nativeElement.querySelector(selector).click();
+        fixture.detectChanges();
+      };
+      fixture.detectChanges();
+      click('header nav button:last-child');
+      expect(fixture.nativeElement.querySelector('dialog .danger').textContent.trim()).toBe(label);
+      click('dialog .danger');
+      click('dialog .soft');
+      expect(request).not.toHaveBeenCalled();
+      click('dialog .danger');
+      click('dialog .danger');
+      await perform.calls.mostRecent().returnValue;
+      expect(request).toHaveBeenCalledOnceWith(
+        '/api/workouts/one/answer',
+        jasmine.objectContaining({ body: JSON.stringify({ join: false }) }),
+      );
+      expect(app.panel).toBe('workouts');
+      expect(app.workouts).toEqual([]);
+      app.closePanel();
+    });
+  }
+
+  it('shows unread incoming posts and read receipts on the group page', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.me = {
+      id: 'me',
+      fullName: 'Alex',
+      gym: 'SATS',
+      city: 'Uppsala',
+      branch: 'Centrum',
+      country: 'Sverige',
+      nextGymChangeAt: null,
+    };
+    app.members = [{ id: 'peer', fullName: 'Kim', unreadCount: 0 }];
+    app.group = {
+      id: 'one',
+      title: 'Benpass',
+      host: 'me',
+      joined: true,
+      participants: ['me', 'peer'],
+      start: '2030-01-01T10:00:00Z',
+      unread: 1,
+    };
+    app.workouts = [app.group];
+    const post = {
+      id: 'p1',
+      author: 'me',
+      created: '2030-01-01T09:00:00Z',
+      text: 'Hej',
+      unread: false,
+      seen: true,
+      image: '',
+      isDeparture: false,
+    };
+    app.posts = [post, { ...post, id: 'p2', author: 'peer', seen: false, unread: true }];
+    fixture.detectChanges();
+    const page = fixture.nativeElement.querySelector('.group-page');
+    expect(app.groupUnread).toBe(1);
+    expect(page.querySelector('.posts .mine').textContent).toContain('✓✓ Läst');
+    expect(page.querySelector('[data-group-unread="p2"]').textContent).toContain('Kim');
+    expect(page.querySelectorAll('.posts .seen').length).toBe(1);
   });
 
   it('should render title', () => {

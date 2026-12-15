@@ -26,6 +26,14 @@ public class GroupPost
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid WorkoutId { get; set; }
     public Guid Author { get; set; }
+    public string Image { get; set; } = "";
+    public bool IsDeparture { get; set; }
     public DateTime Created { get; set; } = DateTime.UtcNow;
     public string Text { get; set; } = "";
+}
+
+public class GroupRead
+{
+    public Guid PostId { get; set; }
+    public Guid ReaderId { get; set; }
 }

@@ -10,6 +10,27 @@
     >Gym<span>Connect</span>
   </button>
   @if (me) {
+    @if (me.branch) {
+      <nav class="community-nav" aria-label="Träning">
+        <button
+          [attr.aria-pressed]="matches && !selected && !profileOpen && !group"
+          (click)="showMembers(!matches || !!selected || profileOpen || !!group)"
+        >
+          Träningspartner
+        </button>
+        <button (click)="openPanel('workouts')">
+          Mina pass
+          @if (pendingWorkouts || groupUnread) {
+            <b
+              [attr.aria-label]="
+                pendingWorkouts + ' inbjudningar och ' + groupUnread + ' olästa gruppmeddelanden'
+              "
+              >{{ pendingWorkouts + groupUnread }}</b
+            >
+          }
+        </button>
+      </nav>
+    }
     <div class="account">
       <a
         class="profile-link"
@@ -143,6 +164,176 @@
         </footer>
       </form>
     </section>
+  </main>
+} @else if (group; as active) {
+  <main class="group-page" aria-label="Gruppchatt">
+    <div class="group-head">
+      <div class="group-width">
+        <button class="pass-back" (click)="backToWorkouts()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>Mina
+          pass
+        </button>
+        <div class="group-title">
+          <div class="summary">
+            <h2 [title]="active.title">{{ active.title }}</h2>
+            <div class="group-date">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="3" />
+                <path d="M7 3v4m10-4v4M3 10h18" />
+              </svg>
+              {{ day(active.start) }} · {{ active.start | date: 'HH:mm' }}
+            </div>
+          </div>
+          <button class="participants" (click)="openPanel('participants')" aria-haspopup="dialog">
+            <div class="avatar-stack" aria-hidden="true">
+              @for (id of active.participants.slice(0, 3); track id) {
+                @let person = groupMember(id);
+                <i [attr.data-tone]="tone(person)">
+                  @if (person.photo) {
+                    <img [src]="person.photo" alt="" />
+                  } @else {
+                    {{ initials(person) }}
+                  }
+                </i>
+              }
+            </div>
+            {{ active.participants.length }} deltagare
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="group-stream"
+      role="log"
+      aria-label="Gruppmeddelanden"
+      (scroll)="scheduleGroupRead()"
+    >
+      <div class="group-width posts">
+        @for (post of posts; track post.id; let idx = $index) {
+          @if (!idx || day(post.created) !== day(posts[idx - 1].created)) {
+            <div class="date">{{ dayLabel(post.created) }}</div>
+          }
+          @let own = post.author === me.id;
+          @let author = groupMember(post.author);
+          <article
+            [class.departure]="post.isDeparture"
+            [class.mine]="own && !post.isDeparture"
+            [attr.data-group-unread]="post.unread ? post.id : null"
+          >
+            @if (post.isDeparture) {
+              {{ post.text
+              }}<time [attr.datetime]="post.created">{{ post.created | date: 'dd/MM HH:mm' }}</time>
+            } @else {
+              <i [attr.data-tone]="tone(author)" aria-hidden="true">
+                @if (author.photo) {
+                  <img [src]="author.photo" alt="" />
+                } @else {
+                  {{ initials(author) }}
+                }
+              </i>
+              <div class="post-body">
+                @if (!own) {
+                  <strong>{{ author.fullName }}</strong>
+                }
+                <div class="bubble">
+                  @if (post.image) {
+                    <img
+                      class="chat-photo"
+                      [src]="post.image"
+                      alt="Delad bild"
+                      (load)="scheduleGroupRead()"
+                    />
+                  }
+                  {{ post.text }}
+                </div>
+                <time [attr.datetime]="post.created">
+                  {{ post.created | date: 'HH:mm' }}
+                  @if (own) {
+                    <span [class.seen]="post.seen">{{ post.seen ? '✓✓ Läst' : '✓ Skickat' }}</span>
+                  }
+                </time>
+              </div>
+            }
+          </article>
+        } @empty {
+          <div class="group-welcome">
+            <small>GRUPPCHATT</small>
+            <h3>{{ groupLoading ? 'Hämtar meddelanden…' : 'Planera passet tillsammans' }}</h3>
+            @if (!groupLoading) {
+              <p>Skriv första meddelandet till gruppen.</p>
+            }
+          </div>
+        }
+      </div>
+    </div>
+    <div class="group-footer">
+      <div class="group-width">
+        @if (groupError) {
+          <p role="alert">{{ groupError }}</p>
+        }
+        @if (groupTools || groupImage) {
+          <div class="chat-tools">
+            @if (groupImage) {
+              <img [src]="groupImage" alt="Vald bild" /><button
+                class="link"
+                (click)="groupImage = ''"
+              >
+                Ta bort
+              </button>
+            } @else {
+              <button class="soft" (click)="file.click()">Bild</button>
+              <input
+                hidden
+                #file
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                (change)="picture(file, false)"
+              />
+              @for (icon of ['💪', '🔥', '👏', '😊', '👍']; track icon) {
+                <button
+                  [disabled]="postText.length + icon.length > 1000"
+                  (click)="postText = postText + icon; postInput.focus()"
+                >
+                  {{ icon }}
+                </button>
+              }
+            }
+          </div>
+        }
+        <form class="compose" (ngSubmit)="sendPost()">
+          <button
+            type="button"
+            class="extras"
+            aria-label="Bild och emojis"
+            [attr.aria-expanded]="groupTools"
+            (click)="groupTools = !groupTools"
+          >
+            {{ groupTools ? '×' : '+' }}
+          </button>
+          <input
+            #postInput
+            name="post"
+            placeholder="Skriv till gruppen…"
+            aria-label="Skriv till gruppen"
+            maxlength="1000"
+            autocomplete="off"
+            [readOnly]="posting"
+            [(ngModel)]="postText"
+          />
+          <button
+            class="primary"
+            aria-label="Skicka"
+            [disabled]="posting || (!postText.trim() && !groupImage)"
+          >
+            <span>Skicka</span
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 3l18 9-18 9 3-9-3-9Zm3 9h15" />
+            </svg>
+          </button>
+        </form>
+      </div>
+    </div>
   </main>
 } @else if (profileOpen) {
   <main class="profile">
@@ -351,20 +542,6 @@
               [(ngModel)]="query"
             />
           </div>
-          <div class="community-nav">
-            <button
-              [attr.aria-pressed]="matches"
-              (click)="matches = !matches; onlyUnread = false; query = ''"
-            >
-              Träningspartner
-            </button>
-            <button (click)="openPanel('workouts')">
-              Mina pass
-              @if (pendingWorkouts) {
-                <b>{{ pendingWorkouts }}</b>
-              }
-            </button>
-          </div>
           <div class="tabs" role="group" aria-label="Filtrera medlemmar">
             <button
               [attr.aria-pressed]="!onlyUnread && !matches"
@@ -527,7 +704,6 @@
               </div>
             </div>
           </button>
-          <button class="soft invite-btn" (click)="openPanel('invite')">Bjud in</button>
           @if (remaining) {
             <button type="button" class="jump" (click)="showUnread()" [disabled]="loading">
               <span class="dot"></span>{{ remaining }} {{ remaining === 1 ? 'oläst' : 'olästa' }}
@@ -704,7 +880,12 @@
     </section>
   </main>
 }
-<dialog id="community" aria-labelledby="dialog-title" (cancel)="closePanel()">
+<dialog
+  id="community"
+  [class.workout-list]="panel === 'workouts'"
+  aria-labelledby="dialog-title"
+  (cancel)="closePanel()"
+>
   <div class="row modal-top">
     <small>GYMCONNECT</small
     ><button aria-label="Stäng" class="dismiss" (click)="closePanel()">×</button>
@@ -949,11 +1130,53 @@
         Ja, blockera
       </button>
     }
+    @case ('confirm-workout') {
+      @if (pendingResponse; as w) {
+        @let host = w.host === me?.id;
+        <h2 id="dialog-title">
+          {{ host ? 'Ställa in passet?' : w.joined ? 'Lämna passet?' : 'Tacka nej till passet?' }}
+        </h2>
+        <section class="workout" [class.has-new]="w.unread">
+          <small>{{ w.start | date: 'dd/MM/yyyy · HH:mm' }}</small>
+          <h3>{{ w.title }}</h3>
+          <p>
+            @if (host) {
+              Passet tas bort för alla och gruppchatten raderas. Det går inte att ångra.
+            } @else if (w.joined) {
+              Du lämnar gruppchatten och behöver en ny inbjudan för att delta igen.
+            } @else {
+              Inbjudan försvinner från Mina pass.
+            }
+          </p>
+        </section>
+        <div class="row">
+          <button type="button" class="soft" [disabled]="working" (click)="openPanel('workouts')">
+            Avbryt
+          </button>
+          <button type="button" class="danger" [disabled]="working" (click)="respond(w, false)">
+            {{
+              working ? 'Sparar…' : host ? 'Ja, ställ in' : w.joined ? 'Ja, lämna' : 'Ja, tacka nej'
+            }}
+          </button>
+        </div>
+      }
+    }
     @case ('workouts') {
-      <h2 id="dialog-title">Mina pass</h2>
-      <button class="primary" (click)="openPanel('invite')">+ Bjud in till pass</button>
+      <div class="pass-heading">
+        <h2 id="dialog-title">Mina pass</h2>
+        <button class="primary" (click)="openPanel('invite')">+ Bjud in till pass</button>
+      </div>
+      @if (groupUnread) {
+        <p class="unread-summary">
+          {{ groupUnread }}
+          {{ groupUnread === 1 ? 'oläst gruppmeddelande' : 'olästa gruppmeddelanden' }}
+        </p>
+      }
+      @if (notice) {
+        <p role="status">{{ notice }}</p>
+      }
       @for (w of workouts; track w.id) {
-        <section class="workout">
+        <section class="workout" [class.has-new]="w.unread">
           <small>{{ w.start | date: 'dd/MM/yyyy · HH:mm' }}</small>
           <h3>{{ w.title }}</h3>
           <p>
@@ -964,11 +1187,18 @@
           </p>
           <div class="row">
             @if (w.joined) {
-              <button class="soft" (click)="openGroup(w)">Gruppchatt</button>
+              <button class="soft" (click)="openGroup(w)">
+                Gruppchatt
+                @if (w.unread) {
+                  <b class="group-count"
+                    >{{ w.unread }} {{ w.unread === 1 ? 'oläst' : 'olästa' }}</b
+                  >
+                }
+              </button>
             } @else {
               <button class="soft" [disabled]="working" (click)="respond(w, true)">Tacka ja</button>
             }
-            <button class="danger" [disabled]="working" (click)="respond(w, false)">
+            <button class="danger" [disabled]="working" (click)="confirmResponse(w)">
               {{ w.host === me?.id ? 'Ställ in' : w.joined ? 'Lämna' : 'Tacka nej' }}
             </button>
           </div>
@@ -1006,33 +1236,33 @@
         Skicka inbjudan
       </button>
     }
-    @case ('group') {
-      <button class="link" (click)="openPanel('workouts')">← Mina pass</button>
-      <h2 id="dialog-title">{{ group?.title }}</h2>
-      <p>Gruppchatt · {{ group?.start | date: 'dd/MM HH:mm' }}</p>
-      <div class="posts" aria-live="polite">
-        @for (post of posts; track post.id) {
-          <article>
-            <strong>{{ memberName(post.author) }}</strong> ·
-            {{ post.created | date: 'dd/MM HH:mm' }}
-            <div>{{ post.text }}</div>
-          </article>
-        } @empty {
-          <p>Skriv första meddelandet till gruppen.</p>
-        }
-      </div>
-      <form class="row" (ngSubmit)="sendPost()">
-        <input
-          name="post"
-          placeholder="Skriv till gruppen"
-          aria-label="Skriv till gruppen"
-          maxlength="1000"
-          [(ngModel)]="postText"
-        /><button class="soft" [disabled]="working || !postText.trim()">Skicka</button>
-      </form>
+    @case ('participants') {
+      <h2 id="dialog-title">Deltagare · {{ group?.participants?.length }}</h2>
+      <p>{{ group?.title }}</p>
+      @for (id of group?.participants; track id) {
+        @let person = groupMember(id);
+        <div class="attendee">
+          <i [attr.data-tone]="tone(person)">
+            @if (person.photo) {
+              <img [src]="person.photo" alt="" />
+            } @else {
+              {{ initials(person) }}
+            }
+          </i>
+          <div class="summary">
+            <strong>{{ person.fullName }} {{ id === me?.id ? '(du)' : '' }}</strong>
+            @if (person.goal) {
+              <div class="clip">{{ person.goal }}</div>
+            }
+          </div>
+          @if (id === group?.host) {
+            <span>Värd</span>
+          }
+        </div>
+      }
     }
   }
-  @if (notice) {
+  @if (notice && panel !== 'workouts') {
     <p role="status">{{ notice }}</p>
   }
   @if (panelError) {

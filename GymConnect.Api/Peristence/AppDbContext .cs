@@ -9,6 +9,7 @@ public class AppDbContext :DbContext
 
     public DbSet<MemberAction> Actions => Set<MemberAction>();
     public DbSet<Workout> Workouts => Set<Workout>();
+    public DbSet<GroupRead> GroupReads => Set<GroupRead>();
     public DbSet<GroupPost> Posts => Set<GroupPost>();
     public DbSet<User> users { get; set; }
     public DbSet<Gym> gyms { get; set; }
@@ -18,6 +19,9 @@ public class AppDbContext :DbContext
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.Entity<MemberAction>().HasIndex(a => new { a.Actor, a.Target, a.Block });
+        modelBuilder.Entity<GroupRead>().HasKey(r => new { r.PostId, r.ReaderId });
+        modelBuilder.Entity<GroupRead>().HasOne<GroupPost>().WithMany().HasForeignKey(r => r.PostId);
+        modelBuilder.Entity<GroupRead>().HasOne<User>().WithMany().HasForeignKey(r => r.ReaderId);
         modelBuilder.Entity<GroupPost>().HasOne<Workout>().WithMany().HasForeignKey(p => p.WorkoutId);
         modelBuilder.Entity<GroupPost>().HasIndex(p => new { p.WorkoutId, p.Created });
         modelBuilder.Entity<Message>().HasIndex(m => new { m.ReceiverId, m.SenderId, m.CreatedAt });

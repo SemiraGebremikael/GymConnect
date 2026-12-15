@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HubConnection, HubConnectionBuilder, HttpTransportType } from '@microsoft/signalr';
 
 interface Workout {
+  unread?: number;
   id: string;
   title: string;
   host: string;
@@ -12,6 +13,10 @@ interface Workout {
   participants: string[];
 }
 interface GroupPost {
+  unread: boolean;
+  seen: boolean;
+  image: string;
+  isDeparture: boolean;
   id: string;
   author: string;
   created: string;
@@ -87,7 +92,16 @@ export class App implements OnDestroy {
   light = false;
   matches = false;
   workouts: Workout[] = [];
+  pendingResponse?: Workout;
   group?: Workout;
+  groupError = '';
+  groupImage = '';
+  groupTools = false;
+  groupLoading = false;
+  posting = false;
+  private readingGroup = false;
+  private groupReadTimer?: number;
+  private groupDrafts = new Map<string, string>();
   posts: GroupPost[] = [];
   postText = '';
   invitees: string[] = [];
@@ -116,6 +130,7 @@ export class App implements OnDestroy {
 
   openPanel(panel: string) {
     this.modalVersion++;
+    this.pendingResponse = undefined;
     this.panel = panel;
     this.notice = this.panelError = this.reason = this.secret = this.code = '';
     this.working = false;
@@ -127,8 +142,6 @@ export class App implements OnDestroy {
       });
     }
     if (panel === 'workouts') {
-      this.group = undefined;
-      this.posts = [];
       void this.loadWorkouts();
     }
     if (panel === 'invite') {
@@ -140,13 +153,12 @@ export class App implements OnDestroy {
   }
   closePanel() {
     this.modalVersion++;
+    this.pendingResponse = undefined;
     this.dialog?.close();
-    this.panel = this.secret = this.code = this.reason = this.postText = '';
+    this.panel = this.secret = this.code = this.reason = '';
     this.scheduleRead();
-    this.group = undefined;
     this.form = {};
     this.blocks = [];
-    this.posts = [];
     this.working = false;
   }
   async perform(action: () => Promise<void>) {
@@ -239,6 +251,7 @@ export class App implements OnDestroy {
     input.value = '';
     if (!file) return;
     const peer = this.selected,
+      groupId = this.group?.id,
       version = this.modalVersion;
     try {
       if (!['image/jpeg', 'image/webp', 'image/png'].includes(file.type) || file.size > 8000000)
@@ -255,7 +268,11 @@ export class App implements OnDestroy {
         value = canvas.toDataURL('image/jpeg', q);
         if (value.length <= (profile ? 32000 : 280000)) {
           if (profile && version === this.modalVersion) this.form.photo = value;
-          if (!profile && peer === this.selected) this.image = value;
+          if (!profile && groupId && groupId === this.group?.id) {
+            this.groupImage = value;
+            this.groupError = '';
+          }
+          if (!profile && !groupId && !this.group && peer === this.selected) this.image = value;
           this.panelError = this.error = '';
           return;
         }
@@ -263,7 +280,8 @@ export class App implements OnDestroy {
       throw Error();
     } catch {
       const msg = 'Välj en mindre JPG-, PNG- eller WebP-bild (max 8 MB).';
-      if (profile) this.panelError = msg;
+      if (groupId && groupId === this.group?.id) this.groupError = msg;
+      else if (profile) this.panelError = msg;
       else this.error = msg;
     }
   }
@@ -327,16 +345,18 @@ export class App implements OnDestroy {
       );
       if (list.some((w) => !w.joined && !previous.some((old) => old.id === w.id)))
         this.notify('Ny inbjudan till ett träningspass');
-      if (this.panel === 'group' && this.group) {
-        if (!list.some((w) => w.id === this.group?.id && w.joined)) {
-          this.openPanel('workouts');
-          return;
-        }
-        await this.loadPosts(this.group.id);
-      }
+      if (
+        list.some(
+          (w) =>
+            (w.unread ?? 0) > (previous.find((old) => old.id === w.id)?.unread ?? 0) &&
+            previous.some((old) => old.id === w.id),
+        )
+      )
+        this.notify('Nytt meddelande i en gruppchatt');
+      this.syncGroup();
     } catch {
-      if (this.panel === 'workouts' || this.panel === 'group')
-        this.panelError = 'Kunde inte hämta passen.';
+      if (this.panel === 'workouts') this.panelError = 'Kunde inte hämta passen.';
+      if (this.group) this.groupError = 'Kunde inte uppdatera passet.';
     }
   }
   toggleInvite(id: string) {
@@ -355,56 +375,170 @@ export class App implements OnDestroy {
       this.notice = 'Inbjudan skickad.';
     });
   }
+  confirmResponse(w: Workout) {
+    this.openPanel('confirm-workout');
+    this.pendingResponse = w;
+  }
+
   respond(w: Workout, join: boolean) {
-    if (
-      !join &&
-      !window.confirm(
-        w.host === this.me?.id
-          ? 'Ställa in passet och ta bort gruppchatten?'
-          : 'Lämna eller tacka nej till passet?',
-      )
-    )
-      return;
+    if (!join && this.pendingResponse?.id !== w.id) return;
+    const version = this.modalVersion;
+    const message = join
+      ? 'Du har tackat ja'
+      : w.host === this.me?.id
+        ? 'Du har ställt in passet'
+        : w.joined
+          ? 'Du har lämnat passet'
+          : 'Du har tackat nej';
     void this.perform(async () => {
       await this.api('workouts/' + w.id + '/answer', { join });
-      await this.loadWorkouts();
+      if (version !== this.modalVersion) return;
+      if (!join) this.workouts = this.workouts.filter((item) => item.id !== w.id);
+      this.openPanel('workouts');
+      this.notice = message + ' · ' + w.title;
     });
   }
+  get groupUnread() {
+    return this.workouts.reduce((sum, w) => sum + (w.unread ?? 0), 0);
+  }
+  groupMember(id: string): Member {
+    return (
+      (id === this.me?.id ? this.me : this.members.find((m) => m.id === id)) ?? {
+        id,
+        fullName: 'Tidigare medlem',
+      }
+    );
+  }
   openGroup(w: Workout) {
-    this.group = w;
+    if (!w.joined) return;
+    this.closePanel();
+    if (location.hash === '#grupp/' + w.id) this.navigateProfile();
+    else location.hash = 'grupp/' + w.id;
+  }
+  backToWorkouts() {
+    history.replaceState(history.state, '', '#chattar');
+    this.exitGroup();
+    this.openPanel('workouts');
+  }
+  private exitGroup() {
+    if (this.group) this.groupDrafts.set(this.group.id, this.postText);
+    this.postVersion++;
+    this.group = undefined;
     this.posts = [];
-    this.postText = '';
-    this.openPanel('group');
-    void this.loadPosts(w.id);
+    this.postText = this.groupError = this.groupImage = '';
+    this.groupTools = this.posting = this.groupLoading = false;
+    clearTimeout(this.groupReadTimer);
+  }
+  private syncGroup() {
+    if (!location.hash.startsWith('#grupp/')) return;
+    const id = location.hash.slice(7);
+    const workout = this.workouts.find((w) => w.id === id && w.joined);
+    if (!workout) {
+      this.backToWorkouts();
+      this.panelError = 'Du har inte längre tillgång till gruppchatten.';
+      return;
+    }
+    if (this.group?.id !== id) {
+      this.exitGroup();
+      this.select();
+      this.postText = this.groupDrafts.get(id) ?? '';
+      this.groupLoading = true;
+    }
+    this.group = workout;
+    void this.loadPosts(id);
   }
   async loadPosts(id: string) {
     const version = ++this.postVersion;
     try {
       const posts = await this.api<GroupPost[]>('workouts/' + id + '/posts');
-      if (this.panel === 'group' && this.group?.id === id && version === this.postVersion) {
-        const changed = posts.at(-1)?.id !== this.posts.at(-1)?.id;
-        this.posts = posts;
-        if (changed)
-          requestAnimationFrame(() =>
-            document
-              .querySelector('.posts article:last-child')
-              ?.scrollIntoView({ block: 'nearest' }),
-          );
-      }
+      if (this.group?.id !== id || version !== this.postVersion) return;
+      const thread = document.querySelector<HTMLElement>('.group-stream');
+      const first = this.groupLoading || !this.posts.length;
+      const follow =
+        first ||
+        !thread ||
+        thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80 ||
+        posts.at(-1)?.author === this.me?.id;
+      const changed = posts.at(-1)?.id !== this.posts.at(-1)?.id;
+      this.posts = posts;
+      this.groupError = '';
+      requestAnimationFrame(() => {
+        if (this.group?.id !== id) return;
+        const stream = document.querySelector<HTMLElement>('.group-stream');
+        if (stream && changed && follow) {
+          const unread = first && stream.querySelector<HTMLElement>('[data-group-unread]');
+          if (unread) unread.scrollIntoView({ block: 'start' });
+          else stream.scrollTop = stream.scrollHeight;
+        }
+        this.scheduleGroupRead();
+      });
     } catch {
-      if (this.group?.id === id) this.panelError = 'Kunde inte hämta gruppchatten.';
+      if (this.group?.id === id && version === this.postVersion)
+        this.groupError = 'Kunde inte hämta gruppchatten.';
+    } finally {
+      if (version === this.postVersion) this.groupLoading = false;
     }
   }
-  sendPost() {
+  scheduleGroupRead() {
+    clearTimeout(this.groupReadTimer);
+    if (this.group && !this.panel && !document.hidden)
+      this.groupReadTimer = window.setTimeout(() => void this.readGroup(), 250);
+  }
+  private async readGroup() {
     const id = this.group?.id;
-    if (!id) return;
-    void this.perform(async () => {
-      await this.api('workouts/' + id + '/posts', { text: this.postText });
+    const stream = document.querySelector<HTMLElement>('.group-stream');
+    if (
+      !stream ||
+      !id ||
+      this.panel ||
+      document.hidden ||
+      !document.hasFocus() ||
+      this.readingGroup
+    )
+      return;
+    const area = stream.getBoundingClientRect();
+    const postIds = Array.from(stream.querySelectorAll<HTMLElement>('[data-group-unread]'))
+      .filter((el) => {
+        const box = el.getBoundingClientRect();
+        return (
+          Math.min(box.bottom, area.bottom, window.innerHeight) - Math.max(box.top, area.top, 0) >=
+          Math.min(32, box.height)
+        );
+      })
+      .map((el) => el.dataset['groupUnread']);
+    if (!postIds.length) return;
+    this.readingGroup = true;
+    try {
+      const ids = await this.api<string[]>('workouts/' + id + '/read', { postIds });
       if (this.group?.id === id) {
-        this.postText = '';
+        for (const post of this.posts) if (ids.includes(post.id)) post.unread = false;
+        void this.loadWorkouts();
+      }
+    } catch {
+      /* The next refresh retries while the message is visible. */
+    } finally {
+      this.readingGroup = false;
+    }
+  }
+  async sendPost() {
+    const id = this.group?.id,
+      text = this.postText.trim(),
+      image = this.groupImage;
+    if (!id || this.posting || (!text && !image)) return;
+    this.posting = true;
+    this.groupError = '';
+    try {
+      await this.api('workouts/' + id + '/posts', { text, image });
+      if (this.group?.id === id) {
+        this.postText = this.groupImage = '';
+        this.groupTools = false;
         await this.loadPosts(id);
       }
-    });
+    } catch {
+      if (this.group?.id === id) this.groupError = 'Kunde inte skicka meddelandet. Försök igen.';
+    } finally {
+      if (this.group?.id === id) this.posting = false;
+    }
   }
   register = false;
   busy = false;
@@ -477,7 +611,7 @@ export class App implements OnDestroy {
         this.normalized(this.newBranch) === this.normalized(this.me.branch))
     );
   }
-  showMembers() {
+  showMembers(partners = false) {
     if (!this.me) {
       if (this.register) {
         this.register = false;
@@ -486,9 +620,10 @@ export class App implements OnDestroy {
       document.querySelector<HTMLInputElement>('[name=email]')?.focus();
       return;
     }
+    this.exitGroup();
     this.select();
     this.query = '';
-    this.matches = false;
+    this.matches = partners;
     this.onlyUnread = false;
     this.profileOpen = false;
     if (location.hash !== '#chattar') location.hash = 'chattar';
@@ -503,6 +638,11 @@ export class App implements OnDestroy {
   @HostListener('window:hashchange')
   navigateProfile() {
     if (this.panel) this.closePanel();
+    if (!location.hash.startsWith('#grupp/')) this.exitGroup();
+    else if (this.me) {
+      if (this.workouts.some((w) => w.id === location.hash.slice(7))) this.syncGroup();
+      else void this.loadWorkouts();
+    }
     this.profileOpen = location.hash === '#profil';
     this.gymStep = 'view';
     this.gymSaved = false;
@@ -523,8 +663,10 @@ export class App implements OnDestroy {
     ) {
       this.select();
       this.drafts.clear();
+      this.exitGroup();
+      this.groupDrafts.clear();
+      if (location.hash.startsWith('#grupp/')) history.replaceState(null, '', '#chattar');
       this.workouts = [];
-      this.posts = [];
       if (this.panel) this.closePanel();
       this.members = [];
       this.matches = false;
@@ -870,6 +1012,7 @@ export class App implements OnDestroy {
   @HostListener('window:focus')
   @HostListener('window:resize')
   scheduleRead() {
+    this.scheduleGroupRead();
     clearTimeout(this.readTimer);
     if (this.selected && !document.hidden)
       this.readTimer = window.setTimeout(() => void this.readVisible(), 250);
@@ -1024,7 +1167,9 @@ export class App implements OnDestroy {
     sessionStorage.removeItem('gymconnect');
     this.ngOnDestroy();
     this.me = undefined;
-    if (location.hash === '#profil')
+    this.exitGroup();
+    this.groupDrafts.clear();
+    if (location.hash === '#profil' || location.hash.startsWith('#grupp/'))
       history.replaceState(null, '', location.pathname + location.search);
     this.navigateProfile();
     this.select();
@@ -1039,6 +1184,7 @@ export class App implements OnDestroy {
   ngOnDestroy() {
     this.resetRefresh();
     clearInterval(this.timer);
+    clearTimeout(this.groupReadTimer);
     clearTimeout(this.readTimer);
     void this.hub?.stop();
     this.hub = undefined;

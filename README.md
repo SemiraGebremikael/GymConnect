@@ -59,6 +59,8 @@ Under Min profil kan du spara presentation, bild, mål, nivå och träningstid. 
 
 Tryck på namnet i en privat chatt för att öppna profilen, rapportera eller blockera. Båda deltagarnas åtkomst till direktmeddelanden spärras vid blockering. Rapporter finns i PostgreSQL-tabellen `"Actions"` där `"Block" = false`. De behöver granskas manuellt av behörig personal. Bestäm ansvarig, kontaktväg och gallringstid och komplettera integritetsinformationen före offentlig lansering.
 
+Gruppchatten öppnas på en egen sida. Mina pass visar antalet olästa meddelanden bland de 100 senaste synliga inläggen i varje grupp. När minst en annan deltagare har haft meddelandet synligt i en aktiv chatt visas ”✓✓ Läst” för avsändaren. När en deltagare lämnar passet visas en tidsstämplad notis i chatten. Den som tackar nej till en inbjudan syns inte i chatten.
+
 Mina pass stöder upp till 20 inbjudna. Endast deltagare som tackat ja och värden har tillgång till gruppchatten. De 100 senaste synliga inläggen visas. Blockeringar och gymgränser gäller även här. Inställda pass och deras gruppinlägg tas bort. Konto­borttagning tar även bort privata meddelanden, egna gruppinlägg, egna pass och kopplade rapporter.
 
 ### E-post
