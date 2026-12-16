@@ -9,6 +9,7 @@ public class AppDbContext :DbContext
 
     public DbSet<MemberAction> Actions => Set<MemberAction>();
     public DbSet<Workout> Workouts => Set<Workout>();
+    public DbSet<TrainingRequest> TrainingRequests => Set<TrainingRequest>();
     public DbSet<GroupRead> GroupReads => Set<GroupRead>();
     public DbSet<GroupPost> Posts => Set<GroupPost>();
     public DbSet<User> users { get; set; }
@@ -18,6 +19,11 @@ public class AppDbContext :DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        var requests = modelBuilder.Entity<TrainingRequest>();
+        requests.HasIndex(r => r.Start);
+        requests.HasIndex(r => new { r.Host, r.Start }).IsUnique();
+        requests.HasOne<User>().WithMany().HasForeignKey(r => r.Host).OnDelete(DeleteBehavior.Cascade);
+        requests.HasOne<User>().WithMany().HasForeignKey(r => r.Partner).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<MemberAction>().HasIndex(a => new { a.Actor, a.Target, a.Block });
         modelBuilder.Entity<GroupRead>().HasKey(r => new { r.PostId, r.ReaderId });
         modelBuilder.Entity<GroupRead>().HasOne<GroupPost>().WithMany().HasForeignKey(r => r.PostId);

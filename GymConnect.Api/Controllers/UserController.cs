@@ -58,6 +58,7 @@ public class UserController(AppDbContext db, IConfiguration config) : Controller
 
         if (!nameChanged) target.Name = current.Name;
         user.Gym = await db.FindOrAddGymAsync(target);
+        await db.TrainingRequests.Where(r => r.Host == id || r.Partner == id).ExecuteDeleteAsync();
         if (nameChanged) user.NextGymChangeAt = now.AddMonths(3);
         await db.SaveChangesAsync();
         await tx.CommitAsync();

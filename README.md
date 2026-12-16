@@ -55,13 +55,15 @@ Kör `dotnet ef database update` i GymConnect.Api före start så att även migr
 
 Uppdatera databasen med `dotnet ef database update` innan du startar den nya versionen. Migreringen Community kräver PostgreSQL. Tidigare sessioner behöver logga in igen. Starta frontend och API från samma version.
 
-Under Min profil kan du spara presentation, bild, mål, nivå och träningstid. Träningspartner visar dem som frivilligt söker sällskap. Varje gemensamt ifyllt val ger en poäng. Onlinestatus är avstängd från början och bygger på aktivitet i appen de senaste 45 sekunderna. Webbläsarnotiser kräver tillstånd och en öppen bakgrundsflik.
+På Hitta träningspartner kan du publicera en träningsförfrågan med aktivitet, datum och lokal tid. Den visas för medlemmar på samma gym och i samma område, med hänsyn till blockeringar. Den första som tackar ja får platsen. Därefter ser bara ni två bokningen och kan öppna er privata chatt. Båda kan avboka. Passet försvinner från listan när det börjar. Förfrågningar tas bort vid gymbyte eller radering av ett deltagande konto.
+
+Under Min profil kan du spara presentation, bild, mål, nivå och träningstid. Sidan Hitta träningspartner visar dem som frivilligt söker sällskap. Filtrera på mål och träningstid. Gemensamma val markeras med en bock och de som har flest gemensamma val visas först. Onlinestatus är avstängd från början och bygger på aktivitet i appen de senaste 45 sekunderna. Webbläsarnotiser kräver tillstånd och en öppen bakgrundsflik.
 
 Tryck på namnet i en privat chatt för att öppna profilen, rapportera eller blockera. Båda deltagarnas åtkomst till direktmeddelanden spärras vid blockering. Rapporter finns i PostgreSQL-tabellen `"Actions"` där `"Block" = false`. De behöver granskas manuellt av behörig personal. Bestäm ansvarig, kontaktväg och gallringstid och komplettera integritetsinformationen före offentlig lansering.
 
-Gruppchatten öppnas på en egen sida. Mina pass visar antalet olästa meddelanden bland de 100 senaste synliga inläggen i varje grupp. När minst en annan deltagare har haft meddelandet synligt i en aktiv chatt visas ”✓✓ Läst” för avsändaren. När en deltagare lämnar passet visas en tidsstämplad notis i chatten. Den som tackar nej till en inbjudan syns inte i chatten.
+Gruppchatten öppnas på en egen sida. Gruppträning visar antalet olästa meddelanden bland de 100 senaste synliga inläggen i varje grupp. När minst en annan deltagare har haft meddelandet synligt i en aktiv chatt visas ”✓✓ Läst” för avsändaren. När en deltagare lämnar passet visas en tidsstämplad notis i chatten. Den som tackar nej till en inbjudan syns inte i chatten.
 
-Mina pass stöder upp till 20 inbjudna per pass. Bara värden kan välja ”Bjud in fler” på ett befintligt pass innan det startar. Medlemmar som redan är inbjudna eller deltar visas inte i urvalet. Endast deltagare som tackat ja och värden har tillgång till gruppchatten. De 100 senaste synliga inläggen visas. Blockeringar och gymgränser gäller även här. Inställda pass och deras gruppinlägg tas bort. Konto­borttagning tar även bort privata meddelanden, egna gruppinlägg, egna pass och kopplade rapporter.
+Gruppträning stöder upp till 20 inbjudna per pass. Bara värden kan välja ”Bjud in fler” på ett befintligt pass innan det startar. Medlemmar som redan är inbjudna eller deltar visas inte i urvalet. Endast deltagare som tackat ja och värden har tillgång till gruppchatten. De 100 senaste synliga inläggen visas. Blockeringar och gymgränser gäller även här. Inställda pass och deras gruppinlägg tas bort. Konto­borttagning tar även bort privata meddelanden, egna gruppinlägg, egna pass och kopplade rapporter.
 
 ### E-post
 

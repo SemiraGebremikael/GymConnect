@@ -12,14 +12,11 @@
   @if (me) {
     @if (me.branch) {
       <nav class="community-nav" aria-label="Träning">
-        <button
-          [attr.aria-pressed]="matches && !selected && !profileOpen && !group"
-          (click)="showMembers(!matches || !!selected || profileOpen || !!group)"
-        >
-          Träningspartner
+        <button [attr.aria-pressed]="matches" (click)="showMembers(true)">
+          <span class="find-label">Hitta </span>träningspartner
         </button>
         <button (click)="openPanel('workouts')">
-          Mina pass
+          Gruppträning
           @if (pendingWorkouts || groupUnread) {
             <b
               [attr.aria-label]="
@@ -165,13 +162,208 @@
       </form>
     </section>
   </main>
+} @else if (matches && me.branch) {
+  <main class="partners">
+    <button class="pass-back" (click)="showMembers()">← Till chattarna</button>
+    <section class="partner-hero">
+      <small>{{ me.gym }} · {{ me.branch }} · {{ me.city }}</small>
+      <h1>HITTA EN<br /><em>TRÄNINGSPARTNER</em></h1>
+      <p>Lägg upp ett pass eller hitta någon som vill träna med dig.</p>
+      <button class="primary" (click)="newRequest()">+ Lägg upp träningsförfrågan</button>
+    </section>
+    <div class="board-tabs">
+      <button [attr.aria-pressed]="!showProfiles" (click)="showProfiles = false; loadRequests()">
+        Förfrågningar
+      </button>
+      <button [attr.aria-pressed]="showProfiles" (click)="showProfiles = true">Profiler</button>
+    </div>
+    @if (!showProfiles) {
+      @if (requestError) {
+        <p role="alert">
+          {{ requestError }} <button class="link" (click)="loadRequests()">Försök igen</button>
+        </p>
+      }
+      @if (requestNotice) {
+        <p role="status" class="board-feedback">{{ requestNotice }}</p>
+      }
+      <section aria-labelledby="request-heading">
+        <h2 id="request-heading">Kommande pass</h2>
+        <p>En plats per pass. När du tackar ja kan ni planera resten i chatten.</p>
+        <div class="request-grid">
+          @for (r of requests; track r.id) {
+            @let own = r.host === me.id;
+            @let person = requestPerson(r);
+            @let face = own && !r.partner ? me : person;
+            <article>
+              <div class="request-when">
+                <time [attr.datetime]="r.start"
+                  >{{ dayLabel(r.start) }} · {{ r.start | date: 'HH:mm' }}</time
+                >
+                <span>{{ r.partner ? '✓ Bokat' : own ? 'Din förfrågan' : '1 plats ledig' }}</span>
+              </div>
+              <h3>{{ r.title }}</h3>
+              <div class="partner-name">
+                @if (face) {
+                  <i [attr.data-tone]="tone(face)">
+                    @if (face.photo) {
+                      <img [src]="face.photo" alt="" />
+                    } @else {
+                      {{ initials(face) }}
+                    }
+                  </i>
+                }
+                <div>
+                  <strong>{{
+                    r.partner
+                      ? 'Du och ' + (person?.fullName || 'din träningspartner')
+                      : own
+                        ? 'Du söker en träningspartner'
+                        : (person?.fullName || 'Gymmedlem') + ' söker sällskap'
+                  }}</strong>
+                  <div>{{ me.gym }} · {{ me.branch }} · {{ me.city }}</div>
+                </div>
+              </div>
+              <div class="request-actions">
+                @if (r.partner && person) {
+                  <button class="primary" (click)="chatWithPartner(person)">Öppna chatt</button>
+                }
+                @if (r.partner || own) {
+                  <button class="soft" (click)="requestToCancel = r; openPanel('cancel-request')">
+                    {{ r.partner ? 'Avboka' : 'Ta bort förfrågan' }}
+                  </button>
+                } @else {
+                  <button class="primary" [disabled]="requestBusy" (click)="acceptRequest(r)">
+                    Jag vill träna med dig
+                  </button>
+                }
+              </div>
+            </article>
+          } @empty {
+            @if (!requestError) {
+              <div class="no-partners">
+                <h3>Inga pass på gång ännu</h3>
+                <p>Föreslå en tid som passar dig så kan någon på ditt gym tacka ja.</p>
+                <button class="soft" (click)="newRequest()">Skapa första förfrågan</button>
+              </div>
+            }
+          }
+        </div>
+      </section>
+    } @else {
+      <section class="partner-status">
+        <i [attr.data-tone]="tone(me)">
+          @if (me.photo) {
+            <img [src]="me.photo" alt="" />
+          } @else {
+            {{ initials(me) }}
+          }
+        </i>
+        <div>
+          <strong>{{
+            me.seeking ? 'Du söker en träningspartner' : 'Vill du också synas här?'
+          }}</strong>
+          <p>
+            {{
+              me.seeking
+                ? 'Andra på ditt gym kan hitta dig här.'
+                : 'Välj ”Jag söker en träningspartner” i profilen.'
+            }}
+          </p>
+        </div>
+        <button class="soft" (click)="openPanel('profile')">Redigera profil</button>
+      </section>
+      @let people = partners;
+      <section aria-labelledby="partner-heading">
+        <div class="partner-tools">
+          <div>
+            <h2 id="partner-heading">
+              Söker sällskap <span aria-live="polite">({{ people.length }})</span>
+            </h2>
+            @if (me.goal || me.level || me.schedule) {
+              <p>✓ visar vad ni har gemensamt. Bästa matchning visas först.</p>
+            }
+          </div>
+          <div class="partner-filters">
+            <label
+              >Träningsmål<select [(ngModel)]="partnerGoal">
+                <option value="">Alla mål</option>
+                @for (goal of goals; track goal) {
+                  <option>{{ goal }}</option>
+                }
+              </select></label
+            >
+            <label
+              >Träningstid<select [(ngModel)]="partnerTime">
+                <option value="">Alla tider</option>
+                @for (time of times; track time) {
+                  <option>{{ time }}</option>
+                }
+              </select></label
+            >
+          </div>
+        </div>
+        <div class="partner-grid">
+          @for (person of people; track person.id) {
+            <article>
+              <div class="partner-name">
+                <i [attr.data-tone]="tone(person)">
+                  @if (person.photo) {
+                    <img [src]="person.photo" alt="" />
+                  } @else {
+                    {{ initials(person) }}
+                  }
+                </i>
+                <h3>{{ person.fullName }}</h3>
+              </div>
+              <div class="partner-tags">
+                @for (key of preferenceKeys; track key) {
+                  @if (person[key]; as value) {
+                    <span [class.shared]="value === me[key]">
+                      @if (value === me[key]) {
+                        <span aria-label="Gemensamt">✓ </span>
+                      }
+                      {{ value }}</span
+                    >
+                  }
+                }
+              </div>
+              <p>{{ person.bio || 'Vill gärna träna tillsammans.' }}</p>
+              <button
+                class="soft"
+                (click)="chatWithPartner(person)"
+                [attr.aria-label]="'Starta chatt med ' + person.fullName"
+              >
+                Starta chatt <span aria-hidden="true">→</span>
+              </button>
+            </article>
+          } @empty {
+            <div class="no-partners">
+              @if (error) {
+                <p role="alert">{{ error }}</p>
+                <button class="soft" (click)="refresh(true)">Försök igen</button>
+              } @else if (partnerGoal || partnerTime) {
+                <h3>Ingen passar dina filter just nu</h3>
+                <button class="link" (click)="partnerGoal = ''; partnerTime = ''">
+                  Rensa filter
+                </button>
+              } @else {
+                <h3>Ingen annan söker sällskap just nu</h3>
+                <p>Du kan fortfarande skriva till andra på ditt gym.</p>
+                <button class="soft" (click)="showMembers()">Visa alla medlemmar</button>
+              }
+            </div>
+          }
+        </div>
+      </section>
+    }
+  </main>
 } @else if (group; as active) {
   <main class="group-page" aria-label="Gruppchatt">
     <div class="group-head">
       <div class="group-width">
         <button class="pass-back" (click)="backToWorkouts()">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>Mina
-          pass
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg
+          >Gruppträning
         </button>
         <div class="group-title">
           <div class="summary">
@@ -543,13 +735,8 @@
             />
           </div>
           <div class="tabs" role="group" aria-label="Filtrera medlemmar">
-            <button
-              [attr.aria-pressed]="!onlyUnread && !matches"
-              (click)="matches = false; onlyUnread = false"
-            >
-              Alla
-            </button>
-            <button [attr.aria-pressed]="onlyUnread" (click)="matches = false; onlyUnread = true">
+            <button [attr.aria-pressed]="!onlyUnread" (click)="onlyUnread = false">Alla</button>
+            <button [attr.aria-pressed]="onlyUnread" (click)="onlyUnread = true">
               Olästa <b>{{ unreadCount }}</b>
             </button>
           </div>
@@ -563,19 +750,9 @@
         </div>
       } @else {
         <div class="people">
-          @if (matches) {
-            <p class="match-info">
-              @if (me.goal || me.level || me.schedule) {
-                De som har mest gemensamt med dig visas först.
-              } @else {
-                Fyll i mål, nivå och tid för att hitta en träningspartner som passar dig.
-              }
-              <button class="link" (click)="openPanel('profile')">Redigera träningsprofil</button>
-            </p>
-          }
           @let results = filtered;
           @for (m of results; track m.id; let idx = $index) {
-            @if (!matches && (!idx || (!m.lastMessage && results[idx - 1].lastMessage))) {
+            @if (!idx || (!m.lastMessage && results[idx - 1].lastMessage)) {
               <h3>{{ m.lastMessage ? 'Chattar' : 'Starta en chatt' }}</h3>
             }
             <button
@@ -608,14 +785,7 @@
                     }}</time>
                   }
                 </div>
-                @if (matches) {
-                  <div class="clip">
-                    {{ m.goal || 'Träningspartner' }} · {{ m.schedule || 'Tid ej vald' }}
-                  </div>
-                  @if (me.goal || me.level || me.schedule) {
-                    <span class="match-text">{{ score(m) }} av 3 gemensamt</span>
-                  }
-                } @else if (m.lastMessage; as last) {
+                @if (m.lastMessage; as last) {
                   <div class="row preview">
                     <div class="clip">
                       {{ last.senderId === me.id ? 'Du: ' : '' }}{{ last.content }}
@@ -658,13 +828,11 @@
                   ? 'Ingen matchning.'
                   : onlyUnread
                     ? 'Du har inga olästa meddelanden.'
-                    : matches
-                      ? 'Ingen söker en partner just nu. Du kan själv aktivera det i din profil.'
-                      : 'Inga andra medlemmar ännu. Be en träningskompis ange samma gym, område, ort och land.'
+                    : 'Inga andra medlemmar ännu. Be en träningskompis ange samma gym, område, ort och land.'
               }}
             </p>
-            @if (query || onlyUnread || matches) {
-              <button class="link reset" (click)="query = ''; matches = false; onlyUnread = false">
+            @if (query || onlyUnread) {
+              <button class="link reset" (click)="query = ''; onlyUnread = false">
                 Visa alla medlemmar
               </button>
             }
@@ -843,17 +1011,6 @@
           <h2>TRÄNA BÄTTRE<br /><em>TILLSAMMANS.</em></h2>
           @if (!me.branch) {
             <p>Hitta en träningskompis på ditt gym.</p>
-          } @else if (matches) {
-            @if (filtered[0]; as partner) {
-              <p>Se vad ni har gemensamt och planera ett pass.</p>
-              <button class="primary" (click)="select(partner); openPanel('peer')">
-                Visa profil · {{ partner.fullName.split(' ')[0] }} <b>→</b>
-              </button>
-            } @else {
-              <p>
-                Ingen matchning ännu. Du kan själv välja att söka en träningspartner i profilen.
-              </p>
-            }
           } @else if (firstUnread; as next) {
             <p>
               Du har {{ unreadCount }}
@@ -891,6 +1048,43 @@
     ><button aria-label="Stäng" class="dismiss" (click)="closePanel()">×</button>
   </div>
   @switch (panel) {
+    @case ('new-request') {
+      <h2 id="dialog-title">Ny träningsförfrågan</h2>
+      <p>{{ me?.gym }} · {{ me?.branch }} · {{ me?.city }}</p>
+      <label
+        >Vad vill du träna?<input
+          maxlength="80"
+          placeholder="Till exempel benpass"
+          [(ngModel)]="requestTitle"
+      /></label>
+      <label>Datum och tid<input type="datetime-local" [(ngModel)]="requestStart" /></label>
+      <p>
+        Alla på ditt gym i samma område kan se förfrågan. Den första som tackar ja får platsen. Då
+        syns passet bara för er två.
+      </p>
+      <button
+        class="primary"
+        [disabled]="working || !requestTitle.trim() || !requestStart"
+        (click)="publishRequest()"
+      >
+        Publicera förfrågan
+      </button>
+    }
+    @case ('cancel-request') {
+      @if (requestToCancel; as r) {
+        <h2 id="dialog-title">{{ r.partner ? 'Avboka passet?' : 'Ta bort förfrågan?' }}</h2>
+        <p>{{ r.title }} · {{ day(r.start) }} · {{ r.start | date: 'HH:mm' }}</p>
+        @if (r.partner) {
+          <p>Passet försvinner för er båda. Er chatt finns kvar.</p>
+        }
+        <div class="row">
+          <button class="soft" (click)="closePanel()">Tillbaka</button
+          ><button class="danger" [disabled]="working" (click)="cancelRequest(r)">
+            {{ r.partner ? 'Ja, avboka' : 'Ja, ta bort' }}
+          </button>
+        </div>
+      }
+    }
     @case ('privacy') {
       <h2 id="dialog-title">Din integritet</h2>
       <p>
@@ -976,10 +1170,7 @@
       <label
         >Träningsmål eller intresse<select [(ngModel)]="form.goal">
           <option value="">Ej valt</option>
-          @for (
-            v of ['Styrketräning', 'Kondition', 'Rörlighet', 'Gruppträning', 'Allsidig träning'];
-            track v
-          ) {
+          @for (v of goals; track v) {
             <option>{{ v }}</option>
           }
         </select></label
@@ -996,11 +1187,9 @@
         <label
           >Träningstid<select [(ngModel)]="form.schedule">
             <option value="">Ej valt</option>
-            <option>Morgon</option>
-            <option>Lunch</option>
-            <option>Eftermiddag</option>
-            <option>Kväll</option>
-            <option>Helg</option>
+            @for (time of times; track time) {
+              <option>{{ time }}</option>
+            }
           </select></label
         >
       </div>
@@ -1145,7 +1334,7 @@
             } @else if (w.joined) {
               Du lämnar gruppchatten och behöver en ny inbjudan för att delta igen.
             } @else {
-              Inbjudan försvinner från Mina pass.
+              Inbjudan försvinner från Gruppträning.
             }
           </p>
         </section>
@@ -1163,7 +1352,7 @@
     }
     @case ('workouts') {
       <div class="pass-heading">
-        <h2 id="dialog-title">Mina pass</h2>
+        <h2 id="dialog-title">Gruppträning</h2>
         <button class="primary" (click)="openPanel('invite')">+ Bjud in till pass</button>
       </div>
       @if (groupUnread) {
@@ -1216,7 +1405,7 @@
       @let limit = inviteTarget?.remaining ?? 20;
       @if (inviteTarget; as pass) {
         <button class="link" [disabled]="working" (click)="openPanel('workouts')">
-          ← Mina pass
+          ← Gruppträning
         </button>
         <h2 id="dialog-title">Bjud in fler</h2>
         <p>

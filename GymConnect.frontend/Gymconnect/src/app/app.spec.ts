@@ -61,14 +61,16 @@ describe('App', () => {
     expect(root.querySelector('.chatHead')?.textContent).not.toContain('Bjud in');
     expect(root.querySelector('aside .community-nav')).toBeNull();
     const buttons = root.querySelectorAll<HTMLButtonElement>('header .logo + nav button');
-    expect(buttons[1].textContent).toContain('Mina pass');
+    expect(buttons[1].textContent).toContain('Gruppträning');
     const original = location.href;
     try {
       buttons[0].click();
       fixture.detectChanges();
       expect(app.selected).toBeUndefined();
       expect(app.matches).toBeTrue();
-      expect(root.querySelector('.match-info')).toBeTruthy();
+      expect(root.querySelector('.partners')).toBeTruthy();
+      expect(location.hash).toBe('#traningspartner');
+      expect(root.querySelector('aside')).toBeNull();
     } finally {
       history.replaceState(history.state, '', original);
     }
@@ -131,6 +133,41 @@ describe('App', () => {
     expect(app.members).toEqual([member]);
   });
 
+  it('shows the correct training request action for the host, a peer and a booked pair', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.me = {
+      id: 'me',
+      fullName: 'Alex',
+      gym: 'SATS',
+      city: 'Uppsala',
+      branch: 'Centrum',
+      country: 'Sverige',
+      nextGymChangeAt: null,
+    };
+    app.matches = true;
+    app.members = [{ id: 'peer', fullName: 'Kim', unreadCount: 0 }];
+    const request = {
+      id: 'one',
+      title: 'Benpass',
+      host: 'me',
+      partner: null,
+      start: '2030-01-01T10:00:00Z',
+    };
+    const actions = () => {
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('.request-actions').textContent;
+    };
+    app.requests = [request];
+    expect(actions()).toContain('Ta bort förfrågan');
+    expect(actions()).not.toContain('Jag vill träna med dig');
+    app.requests = [{ ...request, host: 'peer' }];
+    expect(actions()).toContain('Jag vill träna med dig');
+    app.requests = [{ ...request, partner: 'peer' }];
+    expect(actions()).toContain('Öppna chatt');
+    expect(actions()).toContain('Avboka');
+  });
+
   it('only matches people seeking a partner and ranks common preferences first', () => {
     const app = TestBed.createComponent(App).componentInstance;
     app.me = {
@@ -165,9 +202,11 @@ describe('App', () => {
         schedule: 'Kväll',
       },
     ];
-    app.matches = true;
-    expect(app.filtered.map((m) => m.id)).toEqual(['three', 'one']);
-    app.matches = false;
+    expect(app.partners.map((m) => m.id)).toEqual(['three', 'one']);
+    app.partnerTime = 'Kväll';
+    expect(app.partners.map((m) => m.id)).toEqual(['three']);
+    app.partnerGoal = 'Rörlighet';
+    expect(app.partners).toEqual([]);
     expect(app.filtered.map((m) => m.id)).toEqual(['one', 'two', 'three']);
   });
 

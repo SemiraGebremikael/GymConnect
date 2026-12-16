@@ -3,6 +3,13 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HubConnection, HubConnectionBuilder, HttpTransportType } from '@microsoft/signalr';
 
+interface TrainingRequest {
+  id: string;
+  host: string;
+  partner: string | null;
+  title: string;
+  start: string;
+}
 interface Workout {
   invited?: string[];
   remaining?: number;
@@ -93,6 +100,11 @@ export class App implements OnDestroy {
   alerts = false;
   light = false;
   matches = false;
+  partnerGoal = '';
+  partnerTime = '';
+  readonly goals = ['Styrketräning', 'Kondition', 'Rörlighet', 'Gruppträning', 'Allsidig träning'];
+  readonly times = ['Morgon', 'Lunch', 'Eftermiddag', 'Kväll', 'Helg'];
+  readonly preferenceKeys = ['goal', 'level', 'schedule'] as const;
   workouts: Workout[] = [];
   pendingResponse?: Workout;
   group?: Workout;
@@ -327,6 +339,120 @@ export class App implements OnDestroy {
       }
     }
   }
+  showProfiles = false;
+  requests: TrainingRequest[] = [];
+  requestTitle = '';
+  requestStart = '';
+  requestError = '';
+  requestNotice = '';
+  requestBusy = false;
+  requestToCancel?: TrainingRequest;
+  private requestVersion = 0;
+
+  private clearRequests() {
+    this.requestVersion++;
+    this.requests = [];
+    this.showProfiles = false;
+    this.requestNotice = this.requestError = '';
+    this.requestToCancel = undefined;
+  }
+  async loadRequests() {
+    const version = ++this.requestVersion;
+    if (!this.me?.branch) return;
+    try {
+      const current = await this.api<TrainingRequest[]>('training-requests');
+      if (version !== this.requestVersion) return;
+      if (
+        current.some(
+          (r) =>
+            r.host === this.me?.id &&
+            r.partner &&
+            this.requests.some((old) => old.id === r.id && !old.partner),
+        )
+      ) {
+        this.requestNotice = 'Du har fått en träningspartner!';
+        this.notify(this.requestNotice);
+      }
+      if (
+        this.requests.some(
+          (old) =>
+            old.partner &&
+            Date.parse(old.start) > Date.now() &&
+            !current.some((r) => r.id === old.id),
+        )
+      ) {
+        this.requestNotice = 'Ett bokat pass har avbokats.';
+      }
+      this.requests = current;
+      if (current.some((r) => (r.partner || r.host !== this.me?.id) && !this.requestPerson(r)))
+        void this.refresh();
+      this.requestError = '';
+    } catch {
+      if (version === this.requestVersion)
+        this.requestError = 'Kunde inte hämta träningsförfrågningar.';
+    }
+  }
+
+  requestPerson(r: TrainingRequest) {
+    const id = r.host === this.me?.id ? r.partner : r.host;
+    return this.members.find((m) => m.id === id);
+  }
+
+  newRequest() {
+    this.requestTitle = this.requestStart = '';
+    this.openPanel('new-request');
+  }
+
+  publishRequest() {
+    void this.perform(async () => {
+      const start = new Date(this.requestStart);
+      if (!Number.isFinite(start.getTime()) || start.getTime() <= Date.now())
+        throw Error('Välj ett datum och en tid i framtiden.');
+      const version = this.modalVersion;
+      await this.api('training-requests', {
+        title: this.requestTitle.trim(),
+        start: start.toISOString(),
+      });
+      if (version !== this.modalVersion) return;
+      this.closePanel();
+      this.showProfiles = false;
+      this.requestNotice = 'Din förfrågan är publicerad.';
+      await this.loadRequests();
+    });
+  }
+
+  async acceptRequest(r: TrainingRequest) {
+    if (this.requestBusy) return;
+    this.requestBusy = true;
+    const token = this.token;
+    this.requestNotice = '';
+    try {
+      await this.api('training-requests/' + r.id + '/accept', {});
+      if (token === this.token)
+        this.requestNotice = 'Ni ska träna tillsammans! Öppna chatten för att bestämma var ni ses.';
+    } catch (e) {
+      if (token === this.token)
+        this.requestNotice =
+          e instanceof Error && !(e instanceof TypeError)
+            ? e.message
+            : 'Kunde inte boka platsen. Försök igen.';
+    } finally {
+      if (token === this.token) await this.loadRequests();
+      this.requestBusy = false;
+    }
+  }
+
+  cancelRequest(r: TrainingRequest) {
+    void this.perform(async () => {
+      const version = this.modalVersion;
+      await this.api('training-requests/' + r.id + '/cancel', {});
+      if (version !== this.modalVersion) return;
+      this.closePanel();
+      this.requestNotice = r.partner ? 'Passet är avbokat.' : 'Förfrågan är borttagen.';
+      await this.loadRequests();
+    });
+  }
+
   score(m: Member) {
     return [
       m.goal && m.goal === this.me?.goal,
@@ -653,7 +779,14 @@ export class App implements OnDestroy {
     this.matches = partners;
     this.onlyUnread = false;
     this.profileOpen = false;
-    if (location.hash !== '#chattar') location.hash = 'chattar';
+    const destination = partners ? '#traningspartner' : '#chattar';
+    const alreadyThere = location.hash === destination;
+    if (!alreadyThere) location.hash = destination;
+    if (partners) {
+      this.showProfiles = false;
+      if (alreadyThere) void this.loadRequests();
+      return;
+    }
     requestAnimationFrame(() => {
       const list = document.querySelector('aside');
       list?.focus();
@@ -669,6 +802,11 @@ export class App implements OnDestroy {
     else if (this.me) {
       // A member may have joined since the workout list was opened.
       void this.loadWorkouts();
+    }
+    this.matches = !!this.me?.branch && location.hash === '#traningspartner';
+    if (this.matches) {
+      this.select();
+      void this.loadRequests();
     }
     this.profileOpen = location.hash === '#profil';
     this.gymStep = 'view';
@@ -694,6 +832,7 @@ export class App implements OnDestroy {
       this.groupDrafts.clear();
       if (location.hash.startsWith('#grupp/')) history.replaceState(null, '', '#chattar');
       this.workouts = [];
+      this.clearRequests();
       if (this.panel) this.closePanel();
       this.members = [];
       this.matches = false;
@@ -881,7 +1020,8 @@ export class App implements OnDestroy {
       const profile = await this.api<Profile>('user/me');
       if (this.token !== token) return;
       this.me = profile;
-      if (location.hash === '#profil') this.navigateProfile();
+      if (location.hash === '#profil' || location.hash === '#traningspartner')
+        this.navigateProfile();
       const hub = (this.hub = new HubConnectionBuilder()
         .withUrl('/hubs/chat', {
           accessTokenFactory: () => token,
@@ -892,8 +1032,12 @@ export class App implements OnDestroy {
       hub.on('MembersChanged', () => {
         if (token === this.token) {
           void this.refresh();
+          void this.loadRequests();
           void this.loadWorkouts();
         }
+      });
+      hub.on('TrainingRequestsChanged', () => {
+        if (token === this.token) void this.loadRequests();
       });
       hub.on('WorkoutsChanged', () => {
         if (token === this.token) void this.loadWorkouts();
@@ -926,6 +1070,7 @@ export class App implements OnDestroy {
       hub.onreconnecting(() => (this.offline = true));
       hub.onreconnected(() => {
         this.offline = false;
+        if (this.matches) void this.loadRequests();
         void this.loadWorkouts();
         void this.syncProfile();
         void this.refresh();
@@ -936,6 +1081,7 @@ export class App implements OnDestroy {
       });
       this.timer = window.setInterval(() => {
         void this.refresh();
+        if (this.matches) void this.loadRequests();
         void this.loadWorkouts();
         if (this.offline) void this.history();
         this.scheduleRead();
@@ -1013,9 +1159,21 @@ export class App implements OnDestroy {
     const results = this.members.filter(
       (m) => (!this.onlyUnread || m.unreadCount > 0) && m.fullName.toLowerCase().includes(q),
     );
-    return this.matches
-      ? results.filter((m) => m.seeking).sort((a, b) => this.score(b) - this.score(a))
-      : results;
+    return results;
+  }
+  get partners() {
+    return this.members
+      .filter(
+        (m) =>
+          m.seeking &&
+          (!this.partnerGoal || m.goal === this.partnerGoal) &&
+          (!this.partnerTime || m.schedule === this.partnerTime),
+      )
+      .sort((a, b) => this.score(b) - this.score(a) || a.fullName.localeCompare(b.fullName, 'sv'));
+  }
+  chatWithPartner(m: Member) {
+    this.showMembers();
+    this.select(m);
   }
   get remaining() {
     return this.members.find((m) => m.id === this.selected?.id)?.unreadCount ?? 0;
@@ -1039,7 +1197,9 @@ export class App implements OnDestroy {
   @HostListener('document:visibilitychange')
   @HostListener('window:focus')
   refreshActiveGroup() {
-    if (this.group && !document.hidden && document.hasFocus()) void this.loadWorkouts();
+    if (document.hidden || !document.hasFocus()) return;
+    if (this.group) void this.loadWorkouts();
+    if (this.matches) void this.loadRequests();
   }
 
   @HostListener('document:visibilitychange')
@@ -1195,6 +1355,7 @@ export class App implements OnDestroy {
     this.closePanel();
     this.workoutVersion++;
     this.workouts = [];
+    this.clearRequests();
     this.alerts = false;
     sessionStorage.removeItem('gym-alerts');
     this.token = '';
@@ -1203,7 +1364,11 @@ export class App implements OnDestroy {
     this.me = undefined;
     this.exitGroup();
     this.groupDrafts.clear();
-    if (location.hash === '#profil' || location.hash.startsWith('#grupp/'))
+    if (
+      location.hash === '#profil' ||
+      location.hash === '#traningspartner' ||
+      location.hash.startsWith('#grupp/')
+    )
       history.replaceState(null, '', location.pathname + location.search);
     this.navigateProfile();
     this.select();
@@ -1211,6 +1376,7 @@ export class App implements OnDestroy {
     this.drafts.clear();
     this.matches = false;
     this.onlyUnread = false;
+    this.partnerGoal = this.partnerTime = '';
     this.query = this.email = this.firstName = this.lastName = '';
     this.gym = { name: '', city: '', branch: '', country: 'Sverige' };
     this.register = this.offline = false;

@@ -37,3 +37,13 @@ public class GroupRead
     public Guid PostId { get; set; }
     public Guid ReaderId { get; set; }
 }
+
+public class TrainingRequest
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid Host { get; set; }
+    public Guid GymId { get; set; }
+    public Guid? Partner { get; set; }
+    public string Title { get; set; } = "";
+    public DateTime Start { get; set; }
+}

@@ -216,6 +216,36 @@ const host = await account("Pat", "Lund", studio);
 const guest = await account("Kim", "Lund", studio);
 const friend = await account("Alex", "Lund", studio);
 const outsider = await account("Lee", "Kiruna", studio);
+const board = "training-requests";
+const plan = { title: "Benpass", start: new Date(Date.now() + 7200000).toISOString() };
+await request(board, host.token, { ...plan, start: new Date(0).toISOString() }, 400);
+const listing = await request(board, host.token, plan);
+await request(board, host.token, plan, 409);
+const item = board + "/" + listing.id;
+const listings = (person) => request(board, person.token);
+assert.equal((await listings(guest))[0].id, listing.id);
+assert.deepEqual(await listings(outsider), []);
+await request(item + "/accept", outsider.token, {}, 409);
+await request(item + "/accept", host.token, {}, 409);
+await request(item + "/cancel", guest.token, {}, 403);
+const contenders = [guest, friend];
+const outcomes = await Promise.all(contenders.map(async (person) => {
+  const result = await fetch((process.env.API_URL ?? "http://127.0.0.1:5218") + "/api/" + item + "/accept", {
+    method: "POST", headers: { Authorization: "Bearer " + person.token },
+  });
+  return result.status;
+}));
+assert.deepEqual([...outcomes].sort(), [200, 409]);
+const winner = contenders[outcomes.indexOf(200)];
+assert.equal((await listings(host))[0].partner, winner.id);
+assert.equal((await listings(winner))[0].partner, winner.id);
+assert.deepEqual(await listings(contenders[outcomes.indexOf(409)]), []);
+await request(item + "/cancel", winner.token, {});
+assert.deepEqual(await listings(host), []);
+const nextPlan = await request(board, host.token, plan);
+await request(board + "/" + nextPlan.id + "/cancel", host.token, {});
+assert.deepEqual(await listings(guest), []);
+console.log("Training requests, eligibility, concurrent acceptance and cancellation passed");
 const details = {
   firstName: "Kim",
   lastName: "Test",

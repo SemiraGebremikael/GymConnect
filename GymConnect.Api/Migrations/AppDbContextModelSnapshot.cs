@@ -172,6 +172,40 @@ namespace GymConnect.Api.Migrations
                     b.ToTable("messages");
                 });
 
+            modelBuilder.Entity("GymConnect.Api.Models.TrainingRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("GymId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Host")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("Partner")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("Start")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Partner");
+
+                    b.HasIndex("Start");
+
+                    b.HasIndex("Host", "Start")
+                        .IsUnique();
+
+                    b.ToTable("TrainingRequests");
+                });
+
             modelBuilder.Entity("GymConnect.Api.Models.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -328,6 +362,20 @@ namespace GymConnect.Api.Migrations
                     b.Navigation("Receiver");
 
                     b.Navigation("Sender");
+                });
+
+            modelBuilder.Entity("GymConnect.Api.Models.TrainingRequest", b =>
+                {
+                    b.HasOne("GymConnect.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("Host")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GymConnect.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("Partner")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("GymConnect.Api.Models.User", b =>

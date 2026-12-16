@@ -73,7 +73,7 @@ public class WorkoutsController(AppDbContext db, IHubContext<ChatHub> hub) : Con
         if (ids.Contains(Id) || await db.Peers(Id).CountAsync(u => ids.Contains(u.Id)) != ids.Length)
             return Forbid();
         if (w.Invited.Intersect(ids).Any())
-            return Conflict(new { message = "Någon är redan inbjuden. Gå tillbaka till Mina pass och välj igen." });
+            return Conflict(new { message = "Någon är redan inbjuden. Gå tillbaka till Gruppträning och välj igen." });
         if (w.Invited.Length + ids.Length > 20)
             return BadRequest(new { message = "Du kan bjuda in högst 20 personer per pass." });
         w.Invited = w.Invited.Concat(ids).ToArray();
