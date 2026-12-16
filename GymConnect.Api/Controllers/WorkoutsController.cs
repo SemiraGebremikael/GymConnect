@@ -84,10 +84,14 @@ public class WorkoutsController(AppDbContext db, IHubContext<ChatHub> hub) : Con
     }
 
     [HttpGet]
-    public async Task<IActionResult> List()
+    public async Task<IActionResult> List([FromQuery] Guid? chat = null)
     {
         var visible = VisiblePosts();
-        var rows = await Accessible().OrderBy(w => w.Start).Select(w => new
+        var today = TrainingDay.StartUtc(DateTime.UtcNow);
+        // Keep an open group chat accessible without listing past workouts.
+        var rows = await Accessible()
+            .Where(w => w.Start >= today || (w.Id == chat && w.Joined.Contains(Id)))
+            .OrderBy(w => w.Start).Select(w => new
         {
             Workout = w,
             Unread = w.Joined.Contains(Id) ? visible.Where(p => p.WorkoutId == w.Id)
@@ -102,6 +106,7 @@ public class WorkoutsController(AppDbContext db, IHubContext<ChatHub> hub) : Con
             return new
             {
                 row.Unread,
+                Archived = w.Start < today,
                 Invited = w.Host == Id ? w.Invited.Where(peers.Contains).ToArray() : null,
                 Remaining = w.Host == Id ? 20 - w.Invited.Length : (int?)null,
                 w.Id,
@@ -128,7 +133,7 @@ public class WorkoutsController(AppDbContext db, IHubContext<ChatHub> hub) : Con
         }
         else if (answer.Join)
         {
-            if (w.Start < DateTime.UtcNow) return BadRequest(new { message = "Passet har redan startat." });
+            if (w.Start <= DateTime.UtcNow) return BadRequest(new { message = "Passet har redan startat." });
             w.Joined = w.Joined.Append(Id).Distinct().ToArray();
         }
         else

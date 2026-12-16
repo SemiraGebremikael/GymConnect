@@ -11,6 +11,7 @@ interface TrainingRequest {
   start: string;
 }
 interface Workout {
+  archived?: boolean;
   invited?: string[];
   remaining?: number;
   unread?: number;
@@ -128,8 +129,11 @@ export class App implements OnDestroy {
   get currentPeer() {
     return this.members.find((m) => m.id === this.selected?.id) ?? this.selected;
   }
+  started(start: string) {
+    return Date.parse(start) <= Date.now();
+  }
   get pendingWorkouts() {
-    return this.workouts.filter((w) => !w.joined && Date.parse(w.start) > Date.now()).length;
+    return this.workouts.filter((w) => !w.joined && !this.started(w.start)).length;
   }
   get typing() {
     return this.typingId === this.selected?.id && Date.now() < this.typingUntil;
@@ -383,6 +387,8 @@ export class App implements OnDestroy {
       ) {
         this.requestNotice = 'Ett bokat pass har avbokats.';
       }
+      if (!current.length && this.requests.some((r) => this.started(r.start)))
+        this.requestNotice = '';
       this.requests = current;
       if (current.some((r) => (r.partner || r.host !== this.me?.id) && !this.requestPerson(r)))
         void this.refresh();
@@ -467,13 +473,19 @@ export class App implements OnDestroy {
       return;
     }
     try {
-      const list = await this.api<Workout[]>('workouts');
+      const chat = location.hash.startsWith('#grupp/') ? location.hash.slice(7) : '';
+      const rows = await this.api<Workout[]>(
+        chat ? 'workouts?chat=' + encodeURIComponent(chat) : 'workouts',
+      );
+      const list = rows.filter((w) => !w.archived);
       if (version !== this.workoutVersion) return;
       const previous = this.workouts;
-      this.workouts = list.sort(
-        (a, b) => +(Date.parse(a.start) < Date.now()) - +(Date.parse(b.start) < Date.now()),
-      );
-      if (list.some((w) => !w.joined && !previous.some((old) => old.id === w.id)))
+      this.workouts = list;
+      if (
+        list.some(
+          (w) => !w.joined && !this.started(w.start) && !previous.some((old) => old.id === w.id),
+        )
+      )
         this.notify('Ny inbjudan till ett träningspass');
       if (
         list.some(
@@ -483,14 +495,14 @@ export class App implements OnDestroy {
         )
       )
         this.notify('Nytt meddelande i en gruppchatt');
-      this.syncGroup();
+      this.syncGroup(rows);
     } catch {
       if (this.panel === 'workouts') this.panelError = 'Kunde inte hämta passen.';
       if (this.group) this.groupError = 'Kunde inte uppdatera passet.';
     }
   }
   canInviteMore(w: Workout) {
-    return w.host === this.me?.id && Date.parse(w.start) > Date.now() && (w.remaining ?? 0) > 0;
+    return w.host === this.me?.id && !this.started(w.start) && (w.remaining ?? 0) > 0;
   }
   get availableMembers() {
     const target = this.inviteTarget;
@@ -578,10 +590,10 @@ export class App implements OnDestroy {
     this.groupTools = this.posting = this.groupLoading = false;
     clearTimeout(this.groupReadTimer);
   }
-  private syncGroup() {
+  private syncGroup(rows: Workout[]) {
     if (!location.hash.startsWith('#grupp/')) return;
     const id = location.hash.slice(7);
-    const workout = this.workouts.find((w) => w.id === id && w.joined);
+    const workout = rows.find((w) => w.id === id && w.joined);
     if (!workout) {
       this.backToWorkouts();
       this.panelError = 'Du har inte längre tillgång till gruppchatten.';
@@ -1198,7 +1210,7 @@ export class App implements OnDestroy {
   @HostListener('window:focus')
   refreshActiveGroup() {
     if (document.hidden || !document.hasFocus()) return;
-    if (this.group) void this.loadWorkouts();
+    if (this.group || this.panel === 'workouts') void this.loadWorkouts();
     if (this.matches) void this.loadRequests();
   }
 

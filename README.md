@@ -55,7 +55,7 @@ Kör `dotnet ef database update` i GymConnect.Api före start så att även migr
 
 Uppdatera databasen med `dotnet ef database update` innan du startar den nya versionen. Migreringen Community kräver PostgreSQL. Tidigare sessioner behöver logga in igen. Starta frontend och API från samma version.
 
-På Hitta träningspartner kan du publicera en träningsförfrågan med aktivitet, datum och lokal tid. Den visas för medlemmar på samma gym och i samma område, med hänsyn till blockeringar. Den första som tackar ja får platsen. Därefter ser bara ni två bokningen och kan öppna er privata chatt. Båda kan avboka. Passet försvinner från listan när det börjar. Förfrågningar tas bort vid gymbyte eller radering av ett deltagande konto.
+På Hitta träningspartner kan du publicera en träningsförfrågan med aktivitet, datum och lokal tid. Den visas för medlemmar på samma gym och i samma område, med hänsyn till blockeringar. Den första som tackar ja får platsen. Därefter ser bara ni två bokningen och kan öppna er privata chatt. Båda kan avboka. Både träningsförfrågningar och gruppass visas hela passdagen och försvinner från listorna vid nästa midnatt svensk tid. Det går att tacka ja fram till starttiden. Chatthistoriken sparas. Förfrågningar tas bort vid gymbyte eller radering av ett deltagande konto.
 
 Under Min profil kan du spara presentation, bild, mål, nivå och träningstid. Sidan Hitta träningspartner visar dem som frivilligt söker sällskap. Filtrera på mål och träningstid. Gemensamma val markeras med en bock och de som har flest gemensamma val visas först. Onlinestatus är avstängd från början och bygger på aktivitet i appen de senaste 45 sekunderna. Webbläsarnotiser kräver tillstånd och en öppen bakgrundsflik.
 

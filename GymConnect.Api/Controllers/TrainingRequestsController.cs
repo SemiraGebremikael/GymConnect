@@ -17,7 +17,8 @@ public class TrainingRequestsController(AppDbContext db, IHubContext<ChatHub> hu
     IQueryable<TrainingRequest> Visible()
     {
         var peers = db.Peers(Id).Select(u => u.Id);
-        return db.TrainingRequests.Where(r => r.Start > DateTime.UtcNow &&
+        var today = TrainingDay.StartUtc(DateTime.UtcNow);
+        return db.TrainingRequests.Where(r => r.Start >= today &&
             db.users.Any(u => u.Id == r.Host && u.GymId == r.GymId) &&
             (r.Host == Id ? r.Partner == null || peers.Contains(r.Partner.Value)
                           : peers.Contains(r.Host) && (r.Partner == null || r.Partner == Id)));
@@ -60,7 +61,7 @@ public class TrainingRequestsController(AppDbContext db, IHubContext<ChatHub> hu
     public async Task<IActionResult> Accept(Guid id)
     {
         // Claim the single place in one conditional UPDATE, even for simultaneous clicks.
-        var changed = await Visible().Where(r => r.Id == id && r.Host != Id && r.Partner == null)
+        var changed = await Visible().Where(r => r.Id == id && r.Host != Id && r.Partner == null && r.Start > DateTime.UtcNow)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.Partner, Id));
         if (changed == 0) return Conflict(new { message = "Platsen är inte längre ledig." });
         await Notify();

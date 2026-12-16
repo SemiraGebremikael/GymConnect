@@ -166,6 +166,14 @@ describe('App', () => {
     app.requests = [{ ...request, partner: 'peer' }];
     expect(actions()).toContain('Öppna chatt');
     expect(actions()).toContain('Avboka');
+    const started = { ...request, host: 'peer', start: new Date(Date.now() - 60000).toISOString() };
+    app.requests = [started];
+    expect(actions()).not.toContain('Jag vill träna med dig');
+    expect(fixture.nativeElement.querySelector('.request-grid').textContent).toContain(
+      'Passet har startat',
+    );
+    app.requests = [{ ...started, partner: 'me' }];
+    expect(actions()).toContain('Öppna chatt');
   });
 
   it('only matches people seeking a partner and ranks common preferences first', () => {

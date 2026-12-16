@@ -187,8 +187,8 @@
         <p role="status" class="board-feedback">{{ requestNotice }}</p>
       }
       <section aria-labelledby="request-heading">
-        <h2 id="request-heading">Kommande pass</h2>
-        <p>En plats per pass. När du tackar ja kan ni planera resten i chatten.</p>
+        <h2 id="request-heading">Dagens och kommande pass</h2>
+        <p>En plats per pass. Tacka ja före start. Passet visas resten av dagen.</p>
         <div class="request-grid">
           @for (r of requests; track r.id) {
             @let own = r.host === me.id;
@@ -199,7 +199,15 @@
                 <time [attr.datetime]="r.start"
                   >{{ dayLabel(r.start) }} · {{ r.start | date: 'HH:mm' }}</time
                 >
-                <span>{{ r.partner ? '✓ Bokat' : own ? 'Din förfrågan' : '1 plats ledig' }}</span>
+                <span>{{
+                  started(r.start)
+                    ? 'Passet har startat'
+                    : r.partner
+                      ? '✓ Bokat'
+                      : own
+                        ? 'Din förfrågan'
+                        : '1 plats ledig'
+                }}</span>
               </div>
               <h3>{{ r.title }}</h3>
               <div class="partner-name">
@@ -227,11 +235,11 @@
                 @if (r.partner && person) {
                   <button class="primary" (click)="chatWithPartner(person)">Öppna chatt</button>
                 }
-                @if (r.partner || own) {
+                @if (!started(r.start) && (r.partner || own)) {
                   <button class="soft" (click)="requestToCancel = r; openPanel('cancel-request')">
                     {{ r.partner ? 'Avboka' : 'Ta bort förfrågan' }}
                   </button>
-                } @else {
+                } @else if (!started(r.start)) {
                   <button class="primary" [disabled]="requestBusy" (click)="acceptRequest(r)">
                     Jag vill träna med dig
                   </button>
@@ -1328,6 +1336,9 @@
         <section class="workout" [class.has-new]="w.unread">
           <small>{{ w.start | date: 'dd/MM/yyyy · HH:mm' }}</small>
           <h3>{{ w.title }}</h3>
+          @if (started(w.start)) {
+            <p>Passet har startat och visas resten av dagen.</p>
+          }
           <p>
             @if (host) {
               Passet tas bort för alla och gruppchatten raderas. Det går inte att ångra.
@@ -1368,6 +1379,9 @@
         <section class="workout" [class.has-new]="w.unread">
           <small>{{ w.start | date: 'dd/MM/yyyy · HH:mm' }}</small>
           <h3>{{ w.title }}</h3>
+          @if (started(w.start)) {
+            <p>Passet har startat och visas resten av dagen.</p>
+          }
           <p>
             Värd · {{ memberName(w.host) }}<br />Deltagare ·
             @for (id of w.participants; track id; let last = $last) {
@@ -1389,12 +1403,14 @@
                   + Bjud in fler
                 </button>
               }
-            } @else {
+            } @else if (!started(w.start)) {
               <button class="soft" [disabled]="working" (click)="respond(w, true)">Tacka ja</button>
             }
-            <button class="danger" [disabled]="working" (click)="confirmResponse(w)">
-              {{ w.host === me?.id ? 'Ställ in' : w.joined ? 'Lämna' : 'Tacka nej' }}
-            </button>
+            @if (!started(w.start) || (w.joined && w.host !== me?.id)) {
+              <button class="danger" [disabled]="working" (click)="confirmResponse(w)">
+                {{ w.host === me?.id ? 'Ställ in' : w.joined ? 'Lämna' : 'Tacka nej' }}
+              </button>
+            }
           </div>
         </section>
       } @empty {
